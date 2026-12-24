@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>J.A.R.V.I.S.</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --c: 64, 200, 255; --c2: 120, 235, 255; --txt: #dff6ff; --dim: #86b4cc; --warn: 255, 186, 90; --bad: 255, 92, 120;
+    --u: clamp(9px, 0.62vw + 0.35vh, 17px); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #000206; color: var(--txt); overflow: hidden;
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; user-select: none; font-size: var(--u); }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 46%, transparent 38%, rgba(0, 4, 12, .55) 72%, rgba(0, 2, 8, .92) 100%); }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud .live { pointer-events: auto; }
+  .mono { font-family: "Cascadia Mono", "Consolas", monospace; }
+  .glowtxt { color: #f2fcff; text-shadow: 0 0 .6em rgba(var(--c), .9); }
+
+  /* ── AR viewport frame ─────────────────────────────────────────── */
+  .bracket { position: absolute; width: 5.5vmin; height: 5.5vmin; border: 2px solid rgba(var(--c), .95);
+    filter: drop-shadow(0 0 6px rgba(var(--c), 1)); }
+  .bracket.tl { left: 1.2vmin; top: 1.2vmin; border-right: 0; border-bottom: 0; }
+  .bracket.tr { right: 1.2vmin; top: 1.2vmin; border-left: 0; border-bottom: 0; }
+  .bracket.bl { left: 1.2vmin; bottom: 1.2vmin; border-right: 0; border-top: 0; }
+  .bracket.br { right: 1.2vmin; bottom: 1.2vmin; border-left: 0; border-top: 0; }
+  .ruler { position: absolute; left: 9vmin; right: 9vmin; height: 10px; opacity: .55;
+    background: repeating-linear-gradient(90deg, rgba(var(--c), .9) 0 1px, transparent 1px 12px),
+      repeating-linear-gradient(90deg, rgba(var(--c), 1) 0 1px, transparent 1px 120px); }
+  .ruler.top { top: 1.4vmin; background-size: auto 5px, auto 10px; background-repeat: repeat-x; }
+  .ruler.bot { bottom: 1.4vmin; background-size: auto 5px, auto 10px; background-repeat: repeat-x; background-position: bottom; }
+  .vruler { position: absolute; top: 12vmin; bottom: 12vmin; width: 10px; opacity: .45;
+    background: repeating-linear-gradient(180deg, rgba(var(--c), .9) 0 1px, transparent 1px 12px); background-size: 5px auto; background-repeat: repeat-y; }
+  .vruler.l { left: 1.4vmin; } .vruler.r { right: 1.4vmin; background-position: right; }
+  #scan { position: absolute; left: 0; right: 0; height: 18vh; top: -20vh; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(var(--c), .05) 70%, rgba(var(--c), .22) 99%, transparent);
+    animation: scan 7s linear infinite; }
+  @keyframes scan { to { top: 110vh; } }
+  #reticle { position: absolute; width: 4.4vmin; height: 4.4vmin; margin: -2.2vmin 0 0 -2.2vmin; opacity: .55; transition: left .25s ease-out, top .25s ease-out; }
+  #reticle svg { width: 100%; height: 100%; stroke: rgb(var(--c)); fill: none; stroke-width: 1.2; }
+
+  /* ── top bar ───────────────────────────────────────────────────── */
+  #clock { position: absolute; left: 4.2vw; top: 4.2vh; }
+  #clock .t { font-size: 3.6em; font-weight: 300; letter-spacing: .04em; line-height: 1; }
+  #clock .ap { font-size: 1.3em; margin-left: .25em; color: rgba(var(--c2), .95); }
+  #clock .d { margin-top: .45em; letter-spacing: .18em; font-size: .95em; color: var(--dim); text-transform: uppercase; }
+  #clock .greet { margin-top: .35em; letter-spacing: .1em; color: rgb(var(--c2)); font-size: 1.05em; }
+  #title { position: absolute; left: 50%; top: 3.2vh; transform: translateX(-50%); text-align: center; }
+  #title h1 { font-size: 3.4em; font-weight: 600; letter-spacing: .55em; margin-right: -.55em; line-height: 1;
+    background: linear-gradient(180deg, #fff 15%, rgb(var(--c2)) 60%, rgb(var(--c)) 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 .35em rgba(var(--c), .9)); }
+  #title .sub { margin-top: .55em; font-size: .9em; letter-spacing: .5em; color: var(--dim); }
+  #title .state { margin-top: .5em; display: inline-flex; gap: .7em; align-items: center; font-size: 1.05em; letter-spacing: .3em; }
+  #title .dot { width: .7em; height: .7em; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 .8em rgb(var(--c)); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .35; transform: scale(.7); } }
+  #weather { position: absolute; right: 4.2vw; top: 4.2vh; text-align: right; }
+  #weather .now { display: flex; align-items: center; gap: .6em; justify-content: flex-end; }
+  #weather .now b { font-size: 3em; font-weight: 300; }
+  #weather svg { width: 3em; height: 2.4em; stroke: #eafaff; fill: none; stroke-width: 1.5; filter: drop-shadow(0 0 4px rgba(var(--c), 1)); }
+  #weather .city { letter-spacing: .2em; color: var(--dim); text-transform: uppercase; font-size: .9em; }
+  #weather .sky { color: rgb(var(--c2)); margin-top: .2em; }
+  #week { display: flex; gap: .45em; justify-content: flex-end; margin-top: .7em; }
+  #week div { border: 1px solid rgba(var(--c), .35); padding: .3em .45em; border-radius: .3em; font-size: .78em; min-width: 3.6em; text-align: center; background: rgba(4, 22, 38, .45); }
+  #week div b { display: block; color: rgb(var(--c2)); letter-spacing: .1em; }
+
+  /* ── panels ────────────────────────────────────────────────────── */
+  .col { position: absolute; top: 19vh; bottom: 21vh; width: clamp(240px, 21vw, 420px); display: flex; flex-direction: column; gap: 1.6vh; }
+  #left { left: 3.4vw; } #right { right: 3.4vw; }
+  .panel { position: relative; padding: 1em 1.1em; background: linear-gradient(150deg, rgba(8, 40, 66, .42), rgba(2, 12, 24, .55));
+    border: 1px solid rgba(var(--c), .35); clip-path: polygon(0 0, calc(100% - 1.2em) 0, 100% 1.2em, 100% 100%, 1.2em 100%, 0 calc(100% - 1.2em));
+    backdrop-filter: blur(4px); }
+  .panel::before { content: ""; position: absolute; left: 0; top: 0; width: 3.2em; height: 2px; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); }
+  .panel h2 { font-size: .85em; font-weight: 500; letter-spacing: .35em; color: rgb(var(--c2)); margin-bottom: .8em; display: flex; justify-content: space-between; }
+  .panel h2 small { letter-spacing: .1em; color: var(--dim); font-weight: 400; }
+  #vitals .g { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4em; }
+  .gauge { position: relative; text-align: center; }
+  .gauge svg { width: 100%; aspect-ratio: 1; transform: rotate(135deg); }
+  .gauge circle { fill: none; stroke-width: 5; stroke-linecap: round; }
+  .gauge .bg { stroke: rgba(var(--c), .14); }
+  .gauge .fg { stroke: rgb(var(--c)); filter: drop-shadow(0 0 3px rgb(var(--c))); transition: stroke-dashoffset .8s ease; }
+  .gauge b { position: absolute; left: 0; right: 0; top: 34%; font-size: 1.15em; font-weight: 500; }
+  .gauge small { display: block; margin-top: -.6em; font-size: .72em; letter-spacing: .25em; color: var(--dim); }
+  .bar { height: .45em; background: rgba(var(--c), .14); margin-top: .35em; position: relative; overflow: hidden; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(var(--c), .5), rgb(var(--c2))); box-shadow: 0 0 6px rgb(var(--c)); transition: width .8s; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: .35em .9em; font-size: .9em; }
+  .kv span:nth-child(odd) { color: var(--dim); letter-spacing: .12em; text-transform: uppercase; font-size: .85em; }
+  .kv span:nth-child(even) { text-align: right; }
+  #spark { width: 100%; height: 5.5em; display: block; }
+  #todayList { list-style: none; display: flex; flex-direction: column; gap: .5em; max-height: 22vh; overflow: auto; }
+  #todayList li { display: flex; gap: .6em; align-items: flex-start; font-size: .95em; line-height: 1.3; }
+  #todayList li::before { content: ""; flex: none; width: .6em; height: .6em; margin-top: .35em; border: 1px solid rgb(var(--c)); transform: rotate(45deg); box-shadow: 0 0 5px rgb(var(--c)); }
+  #todayList .empty::before { display: none; }
+  #todayList .empty { color: var(--dim); font-style: italic; }
+  #log { list-style: none; font-size: .85em; display: flex; flex-direction: column; gap: .45em; max-height: 34vh; overflow: hidden; }
+  #log li { display: flex; gap: .7em; color: #cfeaf7; } #log li span { color: var(--dim); flex: none; }
+  #log li.error { color: rgb(var(--bad)); }
+
+  /* vision panel + floating object card */
+  #visionPanel .img { position: relative; aspect-ratio: 4/3; background: rgba(0, 10, 20, .6); display: grid; place-items: center; overflow: hidden; }
+  #visionPanel .img img { max-width: 100%; max-height: 100%; filter: saturate(1.1) contrast(1.05); }
+  #visionPanel .img .hint { color: var(--dim); font-size: .85em; text-align: center; padding: 1em; letter-spacing: .08em; }
+  #visionPanel p { margin-top: .6em; font-size: .9em; line-height: 1.35; }
+  #object { position: absolute; left: 50%; top: 45%; width: clamp(300px, 30vw, 560px); z-index: 4;
+    transform: translate(-50%, -50%) scale(.85); opacity: 0; transition: opacity .45s, transform .45s; pointer-events: none;
+    padding: 1.2em 1.3em 1.3em; background: linear-gradient(160deg, rgba(4, 28, 48, .88), rgba(1, 10, 22, .92));
+    border: 1px solid rgba(var(--c), .7); box-shadow: 0 0 60px rgba(var(--c), .35), inset 0 0 40px rgba(var(--c), .12); }
+  #object.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #object .head { display: flex; justify-content: space-between; align-items: center; letter-spacing: .35em; font-size: .85em; color: rgb(var(--c2)); margin-bottom: .8em; }
+  #object .frame img { max-height: 36vh; object-fit: contain; margin: 0 auto; }
+  #object .q { margin-top: .9em; color: var(--dim); font-size: .95em; }
+  #object .frame { position: relative; padding: .7em; background: rgba(0, 20, 36, .35); }
+  #object .frame img { display: block; width: 100%; filter: drop-shadow(0 0 12px rgba(var(--c), .6)) saturate(1.1); mix-blend-mode: screen; opacity: .95; }
+  #object .frame::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; top: 0; background: rgb(var(--c2)); box-shadow: 0 0 14px rgb(var(--c)); animation: objscan 2.2s ease-in-out infinite; }
+  @keyframes objscan { 50% { top: calc(100% - 3px); } }
+  #object .c { position: absolute; width: 1.6em; height: 1.6em; border: 2px solid rgb(var(--c2)); }
+  #object .c.a { left: 0; top: 0; border-right: 0; border-bottom: 0; } #object .c.b { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+  #object .c.d { left: 0; bottom: 0; border-right: 0; border-top: 0; } #object .c.e { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+  #object .tag { position: absolute; left: 50%; bottom: .9em; transform: translateX(-50%); white-space: nowrap; padding: .35em .9em; border: 1px solid rgb(var(--c));
+    background: rgba(0, 30, 50, .8); letter-spacing: .25em; text-transform: uppercase; font-size: .95em; }
+  #object .ans { margin-top: .5em; font-size: 1.15em; line-height: 1.45; color: #f2fcff; }
+  #object.scanning .frame { min-height: 12em; display: grid; place-items: center; }
+  #object .x { pointer-events: auto; cursor: pointer; color: var(--dim); background: none; border: 0; font: inherit; font-size: 1.1em; }
+
+  /* AR callouts around the core */
+  #callouts { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #callouts line, #callouts polyline { stroke: rgba(var(--c), .7); stroke-width: 1; fill: none; }
+  #callouts circle { fill: rgb(var(--c2)); }
+  .callout { position: absolute; font-size: .78em; letter-spacing: .22em; color: var(--dim); white-space: nowrap; }
+  body.obj .callout, body.obj #callouts g { opacity: 0; }
+  body.obj #captions { opacity: .25; }
+  .callout, #callouts g { transition: opacity .4s; }
+  .callout b { display: block; color: #eafaff; font-weight: 500; font-size: 1.25em; letter-spacing: .12em; }
+
+  /* ── bottom: captions, wave, input ─────────────────────────────── */
+  #captions { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); width: min(62vw, 1100px); text-align: center; display: flex; flex-direction: column; gap: .5em; }
+  #captions .you { color: var(--dim); font-size: 1.05em; } #captions .you b { color: rgb(var(--c2)); font-weight: 500; letter-spacing: .1em; }
+  #captions .jarvis { font-size: 1.4em; line-height: 1.35; color: #f2fcff; text-shadow: 0 0 .7em rgba(var(--c), .7), 0 2px 8px #000;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #captions .error { color: rgb(var(--bad)); }
+  #wave { position: absolute; left: 50%; bottom: 10.5vh; transform: translateX(-50%); width: min(56vw, 980px); height: 6.5vh; }
+  #bar { position: absolute; left: 50%; bottom: 3.6vh; transform: translateX(-50%); width: min(50vw, 860px); display: flex; gap: .7em; align-items: center; }
+  #bar form { flex: 1; display: flex; border: 1px solid rgba(var(--c), .5); background: rgba(2, 16, 30, .65); }
+  #bar input { flex: 1; background: none; border: 0; outline: 0; color: var(--txt); font: inherit; font-size: 1.05em; padding: .75em 1em; letter-spacing: .03em; }
+  #bar input::placeholder { color: rgba(134, 180, 204, .7); }
+  .btn { pointer-events: auto; cursor: pointer; background: rgba(4, 30, 52, .7); border: 1px solid rgba(var(--c), .6); color: #eafaff; font: inherit;
+    letter-spacing: .2em; padding: .75em 1.1em; transition: background .2s, box-shadow .2s; }
+  .btn:hover { background: rgba(var(--c), .25); box-shadow: 0 0 14px rgba(var(--c), .6); }
+  .btn.round { border-radius: 50%; width: 3.2em; height: 3.2em; padding: 0; display: grid; place-items: center; }
+  .btn svg { width: 1.4em; height: 1.4em; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  #mic.off { border-color: rgba(var(--bad), .8); color: rgb(var(--bad)); }
+  #stop { border-color: rgba(var(--bad), .7); }
+
+  #confirm { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 1.8em 2.2em; text-align: center; display: none; pointer-events: auto; z-index: 5;
+    background: rgba(2, 16, 30, .9); border: 1px solid rgb(var(--warn)); box-shadow: 0 0 40px rgba(var(--warn), .35); }
+  #confirm.show { display: block; }
+  #confirm p { font-size: 1.3em; margin-bottom: 1.2em; max-width: 34em; }
+  #confirm .btn { margin: 0 .5em; }
+  #offline { position: fixed; left: 50%; top: 14vh; transform: translateX(-50%); padding: .7em 1.4em; border: 1px solid rgb(var(--bad)); color: rgb(var(--bad));
+    letter-spacing: .3em; display: none; background: rgba(30, 0, 8, .7); z-index: 6; }
+  #boot { position: fixed; inset: 0; background: #000206; z-index: 10; display: grid; place-items: center; transition: opacity 1.2s; }
+  #boot.done { opacity: 0; pointer-events: none; }
+  #boot h1 { font-size: 4em; letter-spacing: .6em; margin-right: -.6em; font-weight: 300; color: #eafaff; text-shadow: 0 0 .5em rgb(var(--c)); text-align: center; }
+  #boot .lines { margin-top: 2em; font-size: 1em; letter-spacing: .18em; color: rgb(var(--c2)); min-height: 10em; }
+  #boot .lines p { opacity: 0; animation: fadein .35s forwards; }
+  #boot .prog { margin: 1.5em auto 0; width: 30vw; height: 2px; background: rgba(var(--c), .2); }
+  #boot .prog i { display: block; height: 100%; width: 0; background: rgb(var(--c2)); box-shadow: 0 0 10px rgb(var(--c)); animation: prog 2.6s ease-out forwards; }
+  @keyframes prog { to { width: 100%; } }
+  @keyframes fadein { to { opacity: 1; } }
+  #fsHint { position: absolute; right: 4.2vw; bottom: 4.2vh; font-size: .75em; letter-spacing: .2em; color: var(--dim); }
+  @media (max-width: 1100px) { .col { width: 28vw; } #object { left: 33vw; width: 30vw; } }
+</style>
+<script type="importmap">
+  { "imports": { "three": "/assets/three.module.min.js", "three/addons/": "/assets/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
+<div id="hud">
+  <div id="scan"></div>
+  <i class="bracket tl"></i><i class="bracket tr"></i><i class="bracket bl"></i><i class="bracket br"></i>
+  <i class="ruler top"></i><i class="ruler bot"></i><i class="vruler l"></i><i class="vruler r"></i>
+  <div id="reticle"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="9"/><path d="M20 2v8M20 30v8M2 20h8M30 20h8"/></svg></div>
+  <svg id="callouts"></svg>
+
+  <div id="clock"><span class="t glowtxt" id="time">--:--</span><span class="ap" id="ampm"></span>
+    <div class="d" id="date"></div><div class="greet" id="greet"></div></div>
+  <div id="title"><h1>JARVIS</h1><div class="sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+    <div class="state"><i class="dot"></i><span id="stateText">ONLINE</span></div></div>
+  <div id="weather"><div class="now"><svg id="wicon" viewBox="0 0 36 28"></svg><b class="glowtxt" id="wtemp">--°</b></div>
+    <div class="city" id="wcity">Weather</div><div class="sky" id="wsky"></div><div id="week"></div></div>
+
+  <div class="col" id="left">
+    <div class="panel" id="vitals"><h2>SYSTEM VITALS <small id="uptime"></small></h2><div class="g" id="gauges"></div>
+      <div style="margin-top:.9em" class="kv"><span>Battery</span><span id="bat">–</span></div><div class="bar"><i id="batbar" style="width:0"></i></div></div>
+    <div class="panel"><h2>NETWORK · CPU <small id="net">–</small></h2><canvas id="spark"></canvas></div>
+    <div class="panel"><h2>CORE LINK</h2><div class="kv">
+      <span>Brain</span><span id="brain">–</span><span>Voice lock</span><span id="vlock">–</span>
+      <span>Control</span><span id="ctrl">–</span><span>GPU</span><span id="gpuName">–</span></div></div>
+  </div>
+
+  <div class="col" id="right">
+    <div class="panel"><h2>TODAY'S AGENDA <small id="todayCount"></small></h2><ul id="todayList"></ul></div>
+    <div class="panel live" id="forge" title="Open the Project Builder" style="cursor:pointer"><h2>PROJECT BUILDER <small id="forgeState">READY</small></h2>
+      <div id="forgeName" style="font-size:1.05em">Say “build me a website…”</div>
+      <div class="bar"><i id="forgeBar" style="width:0"></i></div>
+      <div class="kv" style="margin-top:.6em"><span>Stage</span><span id="forgeStage">–</span><span>Errors</span><span id="forgeErr">–</span></div></div>
+    <div class="panel"><h2>ACTIVITY</h2><ul id="log"></ul></div>
+  </div>
+
+  <div id="object"><div class="head"><span>◈ OBJECT ANALYSIS</span><button class="x" id="objClose" title="Hide">✕</button></div>
+    <div class="frame"><i class="c a"></i><i class="c b"></i><i class="c d"></i><i class="c e"></i>
+    <img id="objImg" alt=""><span class="tag" id="objTag">ANALYSING</span></div><div class="q" id="objQ"></div><div class="ans" id="objAns"></div></div>
+
+  <div id="captions"></div>
+  <canvas id="wave"></canvas>
+  <div id="bar">
+    <button class="btn round live" id="mic" title="Microphone on/off (M)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
+    <form id="ask" class="live" autocomplete="off"><input id="input" placeholder="Speak, or type a command…  ( / )" maxlength="500"><button class="btn" type="submit">EXECUTE</button></form>
+    <button class="btn live" id="stop" title="Stop (Shift+Esc)">STOP</button>
+    <button class="btn round live" id="fs" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+  <div id="confirm"><p id="confirmText">Waiting for your answer</p><button class="btn" id="yes">YES, DO IT</button><button class="btn" id="no">NO</button></div>
+</div>
+<div id="offline">CONNECTION LOST — RECONNECTING</div>
+<div id="boot"><div><h1>JARVIS</h1><div class="prog"><i></i></div><div class="lines" id="bootlines"></div></div></div>
+
+<script type="module">
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis": "1" }, body: JSON.stringify(body || {}) });
+
+// ── state & colours ─────────────────────────────────────────────────
+const COLORS = { idle: 0x40c8ff, listening: 0x3cf0d0, heard: 0x3cf0d0, thinking: 0xffb04a, speaking: 0x6fe0ff, done: 0x40c8ff,
+  error: 0xff4d6d, stopped: 0xff8a5c, sleeping: 0x1c4f8a, muted: 0x6a7a8a, ignored: 0x40c8ff };
+const LABELS = { idle: "ONLINE", listening: "LISTENING", heard: "PROCESSING", thinking: "ANALYSING", speaking: "SPEAKING", done: "COMPLETE",
+  error: "ATTENTION", stopped: "STOPPED", sleeping: "STANDBY", muted: "MIC OFF", ignored: "ONLINE" };
+let state = "idle", S = {}, micOn = true, level = 0, levelTarget = 0, speak = 0;
+const color = new THREE.Color(COLORS.idle), target = new THREE.Color(COLORS.idle), c2 = new THREE.Color();
+function setState(s) {
+  if (!LABELS[s]) return;
+  state = !micOn && ["idle", "listening"].includes(s) ? "muted" : s;
+  target.set(COLORS[state]); $("stateText").textContent = LABELS[state];
+}
+
+// ── three.js hologram ────────────────────────────────────────────────
+const canvas = $("gl");
+const tinted = [];
+let renderer, composer, scene, camera, bloom, U, core, shell, rings = [], sats = [], streams, floorMat, ico, inner;
+function initGL() {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75));
+  scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0x000206, 0.045);
+  camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200); camera.position.set(0, 0.7, 8.4);
+  U = { uTime: { value: 0 }, uLevel: { value: 0 }, uColor: { value: color }, uColor2: { value: c2 }, uIntro: { value: 0 } };
+  core = new THREE.Group(); core.position.y = 0.55; scene.add(core);
+
+  // particle sphere that breathes with the voice
+  const N = 5200, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963;
+    pos.set([Math.cos(th) * r, y, Math.sin(th) * r], i * 3); seed[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+  shell = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uTime, uLevel, uIntro; attribute float seed; varying float vA;
+      void main() { vec3 p = position;
+        float w = sin(p.y * 7.0 + uTime * 2.2) * sin(p.x * 6.0 - uTime * 1.7) * sin(p.z * 5.0 + uTime * 1.3);
+        float r = 1.55 + w * (0.05 + uLevel * 0.42) + seed * 0.04;
+        r *= mix(0.2, 1.0, smoothstep(0.0, 1.0, uIntro - seed * 0.3));
+        vec4 mv = modelViewMatrix * vec4(p * r, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = (1.3 + seed * 1.8 + uLevel * 2.2) * (7.5 / -mv.z);
+        vA = 0.35 + 0.65 * (0.5 + 0.5 * w) ; }`,
+    fragmentShader: `uniform vec3 uColor; varying float vA; void main() { vec2 d = gl_PointCoord - 0.5; float l = length(d); if (l > 0.5) discard;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.2), 0.55 * vA * (1.0 - l * 2.0)); }` }));
+  core.add(shell);
+
+  // inner geometry: icosahedron lattice + glowing heart
+  ico = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.95, 1)),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending }));
+  core.add(ico);
+  const ico2 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.OctahedronGeometry(0.62, 0)),
+    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending }));
+  ico.add(ico2);
+  inner = new THREE.Mesh(new THREE.SphereGeometry(0.2, 32, 32), new THREE.MeshBasicMaterial({ color: 0xdff8ff }));
+  core.add(inner);
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.42, 32, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending }));
+  core.add(halo); inner.userData.halo = halo;
+
+  // segmented orbital rings
+  const ringDefs = [[2.05, 0.018, 48, 0.62, [1.25, 0, 0.15]], [2.35, 0.012, 96, 0.8, [1.6, 0.4, 0]], [2.7, 0.03, 12, 0.5, [1.45, -0.5, 0.3]], [3.1, 0.008, 180, 0.9, [1.57, 0, 0]]];
+  for (const [r, w, segs, fill, rot] of ringDefs) {
+    const grp = new THREE.Group(); grp.rotation.set(...rot);
+    const step = (Math.PI * 2) / segs;
+    for (let i = 0; i < segs; i++) {
+      if (Math.random() < 0.12) continue;
+      const m = new THREE.Mesh(new THREE.RingGeometry(r, r + w, 6, 1, i * step, step * fill),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending }));
+      grp.add(m);
+    }
+    const sat = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    sat.userData = { r: r + w / 2, a: Math.random() * 6.28, s: 0.4 + Math.random() * 0.6 }; grp.add(sat); sats.push(sat);
+    core.add(grp); rings.push(grp);
+  }
+
+  // rising data streams around the core
+  const M = 900, sp = new Float32Array(M * 3), sv = new Float32Array(M);
+  for (let i = 0; i < M; i++) { const a = Math.random() * 6.283, rr = 3.6 + Math.random() * 5.5; sp.set([Math.cos(a) * rr, -2.2 + Math.random() * 6, Math.sin(a) * rr - 1.5], i * 3); sv[i] = 0.2 + Math.random() * 0.9; }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); sg.userData.v = sv;
+  streams = new THREE.Points(sg, new THREE.PointsMaterial({ color, size: 0.035, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  scene.add(streams);
+
+  // holographic floor with ripples
+  floorMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uTime, uLevel; uniform vec3 uColor; varying vec2 vUv;
+      void main() { vec2 p = (vUv - 0.5) * 24.0; float d = length(p);
+        float grid = max(smoothstep(0.96, 1.0, abs(sin(p.x * 3.1416))), smoothstep(0.96, 1.0, abs(sin(p.y * 3.1416)))) * 0.35;
+        float rings = smoothstep(0.92, 1.0, sin(d * 2.2 - uTime * (1.5 + uLevel * 6.0))) * (0.5 + uLevel);
+        float a = (grid * 0.7 + rings * 0.45) * smoothstep(12.0, 2.0, d) * 0.7;
+        float spot = smoothstep(3.0, 0.0, d) * 0.12;
+        gl_FragColor = vec4(uColor, a + spot); }` });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.y = -2.1; scene.add(floor);
+  // light pillar from floor to core
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.6, 2.4, 32, 1, true),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+  beam.position.y = -0.95; scene.add(beam);
+
+  // materials made with "color" copied it once: keep them following the state colour
+  scene.traverse((o) => { const m = o.material; if (m && m.color && !m.isShaderMaterial && m.color.getHex() !== 0xffffff && m.color.getHex() !== 0xdff8ff) tinted.push(m); });
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.8, 0.5, 0.16); composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  if (renderer) { renderer.setSize(w, h, false); composer.setSize(w, h); bloom.setSize(w, h); camera.aspect = w / h;
+    camera.position.z = w / h < 1.4 ? 10.5 : 8.4; camera.updateProjectionMatrix(); }
+  const wv = $("wave"); wv.width = wv.clientWidth * devicePixelRatio; wv.height = wv.clientHeight * devicePixelRatio;
+  const sk = $("spark"); sk.width = sk.clientWidth * devicePixelRatio; sk.height = sk.clientHeight * devicePixelRatio;
+  layoutCallouts();
+}
+
+// ── AR callouts (screen-space labels tied to the core) ────────────────
+const CALL = [["core", "NEURAL CORE", -1, -0.9], ["voice", "VOICE CHANNEL", 1, -0.75], ["brain", "BRAIN LINK", 1, 0.8], ["mem", "MEMORY", -1, 0.85]];
+const callEls = {};
+for (const [k, label] of CALL) { const d = document.createElement("div"); d.className = "callout"; d.innerHTML = `${label}<b id="cv_${k}">–</b>`; $("hud").appendChild(d); callEls[k] = d; }
+function layoutCallouts() {
+  const svg = $("callouts"), cx = innerWidth / 2, cy = innerHeight * 0.43, R = Math.min(innerWidth, innerHeight) * 0.26;
+  let html = "";
+  for (const [k, , sx, sy] of CALL) {
+    const ax = cx + sx * R * 0.62, ay = cy + sy * R * 0.62, bx = cx + sx * R * 1.05, by = cy + sy * R * 0.95, ex = bx + sx * R * 0.28;
+    const side = sx < 0 ? "left" : "right";
+    html += `<g class="${side}"><polyline points="${ax},${ay} ${bx},${by} ${ex},${by}"/><circle cx="${ax}" cy="${ay}" r="2.5"/></g>`;
+    const el = callEls[k]; el.style.top = `${by - 34}px`; el.classList.add(side);
+    if (sx < 0) { el.style.left = ""; el.style.right = `${innerWidth - ex}px`; el.style.textAlign = "right"; } else { el.style.right = ""; el.style.left = `${ex - R * 0.28}px`; }
+  }
+  svg.innerHTML = html;
+}
+
+// ── panels ───────────────────────────────────────────────────────────
+const GAUGES = [["cpu", "CPU"], ["ram", "RAM"], ["gpu", "GPU"], ["disk", "DISK"]];
+const ARC = 2 * Math.PI * 30 * 0.75;
+for (const [k, label] of GAUGES) {
+  const d = document.createElement("div"); d.className = "gauge";
+  d.innerHTML = `<svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="30" stroke-dasharray="${ARC} 999"/>
+    <circle class="fg" id="g_${k}" cx="38" cy="38" r="30" stroke-dasharray="${ARC} 999" stroke-dashoffset="${ARC}"/></svg><b id="gv_${k}">–</b><small>${label}</small>`;
+  $("gauges").appendChild(d);
+}
+function setGauge(k, v) {
+  const el = $("g_" + k); if (!el) return;
+  el.setAttribute("stroke-dashoffset", v == null ? ARC : ARC * (1 - Math.min(100, v) / 100));
+  el.style.stroke = v > 90 ? "rgb(255,92,120)" : v > 75 ? "rgb(255,186,90)" : "";
+  $("gv_" + k).textContent = v == null ? "–" : `${Math.round(v)}%`;
+}
+const hist = { cpu: [], down: [] };
+const rate = (kb) => kb == null ? "–" : kb > 1024 ? `${(kb / 1024).toFixed(1)} MB/s` : `${Math.round(kb)} KB/s`;
+function drawSpark() {
+  const cv = $("spark"), g = cv.getContext("2d"), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue("--c");
+  g.strokeStyle = `rgba(${rgb},.12)`; for (let y = 0; y <= H; y += H / 4) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const n = 60, bw = W / n;
+  hist.cpu.slice(-n).forEach((v, i) => { const h = (v / 100) * (H - 4); g.fillStyle = `rgba(${rgb},${0.25 + v / 200})`; g.fillRect(i * bw + 1, H - h, bw - 2, h); });
+  const d = hist.down.slice(-n), max = Math.max(64, ...d);
+  g.strokeStyle = "#3cf0d0"; g.lineWidth = 1.5 * devicePixelRatio; g.beginPath();
+  d.forEach((v, i) => { const x = i * bw + bw / 2, y = H - 3 - (v / max) * (H - 8); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+}
+const WICONS = {
+  sun: '<circle cx="18" cy="14" r="6"/><path d="M18 2v3M18 23v3M6 14H3M33 14h-3M9.5 5.5l2 2M24.5 20.5l2 2M9.5 22.5l2-2M24.5 7.5l2-2"/>',
+  moon: '<path d="M22 4a10 10 0 1 0 8 15A9 9 0 0 1 22 4z"/>',
+  cloud: '<path d="M10 23h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 23z"/>',
+  rain: '<path d="M10 19h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 19z"/><path d="M12 22l-1 4M18 22l-1 4M24 22l-1 4"/>',
+  storm: '<path d="M10 19h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 19z"/><path d="M19 20l-3 4h4l-3 4"/>',
+  fog: '<path d="M6 10h24M3 16h28M8 22h22"/>',
+};
+$("wicon").innerHTML = WICONS.cloud;
+function renderWeek(week) {
+  $("week").innerHTML = (week || []).slice(0, 5).map((w) => {
+    const m = /^(\w{3})\w*\s+(-?\d+)-(-?\d+)°C\s*([^,]*)/.exec(w) || [];
+    return m[1] ? `<div title="${esc(w)}"><b>${esc(m[1].toUpperCase())}</b>${esc(m[3])}°/${esc(m[2])}°</div>` : "";
+  }).join("");
+}
+function renderToday(items) {
+  const list = items || [];
+  $("todayCount").textContent = list.length ? `${list.length} OPEN` : "";
+  $("todayList").innerHTML = list.length ? list.slice(0, 8).map((t) => `<li>${esc(t)}</li>`).join("")
+    : '<li class="empty">Clear. Say “add … to my tasks”.</li>';
+}
+function renderLog(recent) {
+  $("log").innerHTML = (recent || []).slice(0, 7).map((r) => `<li class="${r.kind === "error" ? "error" : ""}"><span class="mono">${esc(r.time)}</span>${esc(r.text)}</li>`).join("");
+}
+async function refresh() {
+  try {
+    S = await (await fetch("/status")).json();
+    for (const [k] of GAUGES) setGauge(k, S[k]);
+    hist.cpu.push(S.cpu || 0); hist.down.push(S.net_down || 0); if (hist.cpu.length > 90) { hist.cpu.shift(); hist.down.shift(); }
+    drawSpark(); $("net").textContent = `↓ ${rate(S.net_down)}  ↑ ${rate(S.net_up)}`;
+    $("bat").textContent = S.battery != null ? `${Math.round(S.battery)}%${S.plugged ? " · CHARGING" : ""}` : "AC POWER";
+    $("batbar").style.width = `${S.battery ?? 100}%`;
+    $("brain").textContent = (S.brain || "local").toUpperCase(); $("vlock").textContent = S.voice_lock ? "ENGAGED" : "OFF";
+    $("ctrl").textContent = S.paused ? "PAUSED" : "ACTIVE"; $("gpuName").textContent = S.gpu_name ? S.gpu_name.replace(/NVIDIA |GeForce /g, "") : "–";
+    $("cv_core").textContent = LABELS[state]; $("cv_voice").textContent = !micOn ? "MUTED" : S.awake === false ? "WAKE WORD" : "OPEN";
+    $("cv_brain").textContent = (S.brain || "local").toUpperCase(); $("cv_mem").textContent = S.ram != null ? `${Math.round(S.ram)}% IN USE` : "–";
+    if (S.temp != null) { $("wtemp").textContent = `${S.temp}°`; $("wcity").textContent = S.city || ""; $("wsky").textContent = S.sky || "";
+      $("wicon").innerHTML = WICONS[S.icon] || WICONS.cloud; renderWeek(S.week); }
+    renderToday(S.agenda); renderLog(S.recent);
+    const B = S.build;
+    if (B) {
+      $("forgeName").textContent = B.name || "Building…"; $("forgeBar").style.width = `${B.progress || 0}%`;
+      $("forgeState").textContent = (B.question ? "NEEDS YOU" : B.status || "").toUpperCase(); $("forgeStage").textContent = (B.stage || "–").toUpperCase();
+      $("forgeErr").textContent = B.errors ? `${B.errors} open` : "none";
+    }
+    if (typeof S.listening === "boolean" && S.listening !== micOn) { micOn = S.listening; $("mic").classList.toggle("off", !micOn); setState(state); }
+    if (S.awake === false && ["idle", "listening", "ignored", "done"].includes(state)) setState("sleeping");
+    if (S.awake === true && state === "sleeping") setState("idle");
+    if (S.pending) { $("confirmText").textContent = `Should I ${S.pending}?`; $("confirm").classList.add("show"); } else $("confirm").classList.remove("show");
+  } catch {}
+}
+function tick() {
+  const d = new Date(), h = d.getHours();
+  $("time").textContent = `${((h + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, "0")}`; $("ampm").textContent = h < 12 ? "AM" : "PM";
+  $("date").textContent = d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const who = (S.honorific || "boss").toUpperCase();
+  $("greet").textContent = h < 5 ? `LATE NIGHT, ${who}` : h < 12 ? `GOOD MORNING, ${who}` : h < 17 ? `GOOD AFTERNOON, ${who}` : `GOOD EVENING, ${who}`;
+}
+
+// ── vision ───────────────────────────────────────────────────────────
+// The pop-up appears only while you show something and ask about it, then hides.
+let objTimer = 0, objShownAt = 0, objPending = false;
+function hideObject() { clearTimeout(objTimer); objPending = false; $("object").classList.remove("show"); document.body.classList.remove("obj"); }
+function showVision(ev) {
+  const obj = $("object");
+  clearTimeout(objTimer);
+  obj.classList.add("show"); document.body.classList.add("obj"); objShownAt = Date.now();
+  if (ev.phase === "scanning") {
+    obj.classList.add("scanning"); $("objImg").removeAttribute("src"); $("objTag").textContent = "SCANNING…";
+    $("objAns").textContent = ""; $("objQ").textContent = ""; objPending = false; objTimer = setTimeout(hideObject, 30000); return;
+  }
+  obj.classList.remove("scanning");
+  if (ev.image) $("objImg").src = ev.image;
+  $("objTag").textContent = (ev.label || "object").toUpperCase() + (ev.confidence ? ` · ${Math.round(ev.confidence * 100)}%` : "");
+  $("objQ").textContent = ev.question ? `› ${ev.question}` : "";
+  $("objAns").textContent = ev.answer || "";
+  // hide once Jarvis has finished saying the answer (25 s at most)
+  objPending = true; objTimer = setTimeout(hideObject, 25000);
+}
+function visionStateChanged(s) {
+  if (!objPending) return;
+  if (["idle", "listening", "sleeping", "done"].includes(s) && Date.now() - objShownAt > 2500) {
+    clearTimeout(objTimer); objTimer = setTimeout(hideObject, 3500);
+  }
+}
+$("objClose").onclick = hideObject;
+$("forge").onclick = () => { window.open("/builder", "jarvis-builder"); };
+
+// ── captions, commands ───────────────────────────────────────────────
+function addLine(kind, text, cls = "") {
+  const div = document.createElement("div"); div.className = `${kind} ${cls}`;
+  if (kind === "you") div.innerHTML = `<b>YOU ›</b> ${esc(text)}`; else div.textContent = text;
+  const box = $("captions"); box.appendChild(div); while (box.children.length > 2) box.firstChild.remove();
+}
+async function send(text) {
+  if (!text || !text.trim()) return;
+  addLine("you", text);
+  try { const r = await post("/command", { text }); if (!r.ok) addLine("jarvis", "Command not accepted.", "error"); refresh(); }
+  catch { addLine("jarvis", "Jarvis is not reachable.", "error"); }
+}
+async function toggleMic() { micOn = !micOn; $("mic").classList.toggle("off", !micOn); setState(micOn ? "idle" : "muted"); try { await post("/listen", { enabled: micOn }); } catch {} }
+function fullscreen() { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); else document.exitFullscreen?.(); }
+$("ask").onsubmit = (e) => { e.preventDefault(); const v = $("input").value; $("input").value = ""; send(v); };
+$("yes").onclick = () => send("yes, do it"); $("no").onclick = () => send("no");
+$("stop").onclick = () => post("/stop"); $("mic").onclick = toggleMic; $("fs").onclick = fullscreen;
+addEventListener("keydown", (e) => {
+  if (e.target === $("input")) { if (e.key === "Escape") $("input").blur(); return; }
+  // Esc only leaves full screen; Shift+Esc (or the STOP button) stops Jarvis.
+  if (e.key === "Escape" && e.shiftKey) post("/stop");
+  if (e.key === "f" || e.key === "F") fullscreen();
+  if (e.key === "m" || e.key === "M") toggleMic();
+  if (e.key === "/") { e.preventDefault(); $("input").focus(); }
+});
+let mx = 0, my = 0;
+addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5;
+  $("reticle").style.left = `${e.clientX}px`; $("reticle").style.top = `${e.clientY}px`; });
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => ($("offline").style.display = "none");
+  es.onmessage = (msg) => {
+    let ev; try { ev = JSON.parse(msg.data); } catch { return; }
+    if (ev.type === "level") { levelTarget = Math.max(levelTarget, Math.min(1, ev.value * 1.7)); return; }
+    if (ev.type === "vision") { showVision(ev); return; }
+    if (ev.type === "build") { if (Date.now() - (window._lb || 0) > 1500) { window._lb = Date.now(); refresh(); } return; }
+    if (ev.state) { setState(ev.state); visionStateChanged(ev.state); }
+    if (ev.you) addLine("you", ev.you);
+    if (ev.jarvis) addLine("jarvis", ev.jarvis, ev.state === "error" ? "error" : "");
+    if (["done", "error", "idle"].includes(ev.state)) refresh();
+  };
+  es.onerror = () => { $("offline").style.display = "block"; es.close(); setTimeout(connect, 2000); };
+}
+
+// ── waveform ─────────────────────────────────────────────────────────
+function drawWave(t, energy) {
+  const cv = $("wave"), g = cv.getContext("2d"), W = cv.width, H = cv.height, mid = H / 2; g.clearRect(0, 0, W, H);
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue("--c"), step = 5 * devicePixelRatio;
+  for (let x = 0; x < W; x += step) {
+    const d = Math.abs(x - W / 2) / (W / 2), env = Math.pow(1 - d, 1.6);
+    const n = 0.4 + 0.6 * Math.abs(Math.sin(x * 0.03 + t * 8) * Math.sin(x * 0.011 - t * 4.3));
+    const h = Math.max(1.5, (0.06 + energy * 1.25) * env * n * H);
+    g.fillStyle = `rgba(${rgb},${0.25 + env * 0.75})`; g.fillRect(x, mid - h / 2, 2 * devicePixelRatio, h);
+  }
+}
+
+// ── loop ─────────────────────────────────────────────────────────────
+const clock = new THREE.Clock(); let lastT = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const t = clock.getElapsedTime(), dt = Math.min(0.1, t - lastT); lastT = t;
+  color.lerp(target, 1 - Math.pow(0.03, dt)); c2.copy(color).offsetHSL(0.06, 0, 0.1);
+  document.documentElement.style.setProperty("--c", `${(color.r * 255) | 0}, ${(color.g * 255) | 0}, ${(color.b * 255) | 0}`);
+  level += (levelTarget - level) * 0.25; levelTarget *= 0.9;
+  speak = state === "speaking" ? 0.3 + 0.45 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.3)) : speak * 0.88;
+  const energy = state === "listening" ? level : state === "speaking" ? speak : state === "thinking" ? 0.3 + 0.1 * Math.sin(t * 5) : state === "sleeping" ? 0.01 : 0.05;
+  drawWave(t, energy);
+  if (!renderer) return;
+  for (const m of tinted) m.color.copy(color);
+  const spin = state === "thinking" ? 3.2 : state === "sleeping" ? 0.25 : 1;
+  U.uTime.value = t; U.uLevel.value = energy; U.uIntro.value = Math.min(1.4, U.uIntro.value + dt * 0.45);
+  shell.rotation.y += dt * 0.12 * spin; shell.rotation.x = Math.sin(t * 0.2) * 0.15;
+  ico.rotation.y -= dt * 0.35 * spin; ico.rotation.z += dt * 0.18 * spin; ico.children[0].rotation.x += dt * 0.9 * spin;
+  const pulse = 1 + 0.12 * Math.sin(t * 2.6) + energy * 0.9; inner.scale.setScalar(pulse); inner.userData.halo.scale.setScalar(pulse * 1.05);
+  rings.forEach((r, i) => { r.rotation.z += dt * (i % 2 ? -1 : 1) * (0.15 + i * 0.12) * spin; });
+  sats.forEach((s) => { s.userData.a += dt * s.userData.s * spin; s.position.set(Math.cos(s.userData.a) * s.userData.r, Math.sin(s.userData.a) * s.userData.r, 0); });
+  const arr = streams.geometry.attributes.position.array, v = streams.geometry.userData.v;
+  for (let i = 0; i < v.length; i++) { arr[i * 3 + 1] += dt * v[i] * (0.6 + energy * 2.2); if (arr[i * 3 + 1] > 4) arr[i * 3 + 1] = -2.1; }
+  streams.geometry.attributes.position.needsUpdate = true;
+  bloom.strength = state === "sleeping" ? 0.45 : 0.72 + energy * 0.6;
+  camera.position.x += (mx * 1.4 - camera.position.x) * 0.04; camera.position.y += (0.7 - my * 0.8 - camera.position.y) * 0.04;
+  camera.lookAt(0, 0.45, 0);
+  composer.render();
+}
+
+// ── start ────────────────────────────────────────────────────────────
+try { initGL(); } catch (err) { console.warn("WebGL unavailable", err); renderer = null; }
+addEventListener("resize", resize); resize();
+tick(); setInterval(tick, 5000); refresh(); setInterval(refresh, 2000); connect(); frame();
+const BOOT = ["Initialising neural core…", "Calibrating voice signature…", "Linking brain network…", "Synchronising sensors…", "Projecting holographic interface…", "All systems online."];
+BOOT.forEach((line, i) => setTimeout(() => { const p = document.createElement("p"); p.textContent = "› " + line; $("bootlines").appendChild(p); }, 200 + i * 380));
+setTimeout(() => $("boot").classList.add("done"), 200 + BOOT.length * 380 + 400);
+setTimeout(() => $("boot").remove(), 200 + BOOT.length * 380 + 1800);
+// Chrome only allows full screen after a click: the first click anywhere goes full screen.
+addEventListener("pointerdown", function once() { if (!document.fullscreenElement && S.fullscreen !== false) fullscreen(); removeEventListener("pointerdown", once); });
+</script>
+</body>
+</html>

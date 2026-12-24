@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS · Project Builder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --c: 64, 200, 255; --c2: 150, 240, 255; --ok: 60, 240, 170; --warn: 255, 186, 90; --bad: 255, 92, 120; --txt: #dff6ff; --dim: #86b4cc;
+    --u: clamp(10px, 0.55vw + 0.3vh, 15px); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: radial-gradient(ellipse at 50% -10%, #0b2a44 0%, #020812 55%, #01040a 100%); color: var(--txt);
+    font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif; font-size: var(--u); overflow: hidden; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(rgba(var(--c), .06) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--c), .06) 1px, transparent 1px);
+    background-size: 42px 42px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%); }
+  .mono { font-family: "Cascadia Mono", Consolas, monospace; }
+  #app { position: relative; height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 1.2vh; padding: 2vh 2vw; }
+  header { display: flex; align-items: center; gap: 1.4em; }
+  header h1 { font-size: 1.9em; font-weight: 400; letter-spacing: .4em; background: linear-gradient(180deg, #fff, rgb(var(--c2)) 60%, rgb(var(--c)));
+    -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 .3em rgba(var(--c), .8)); }
+  header h1 small { font-size: .45em; letter-spacing: .35em; color: var(--dim); -webkit-text-fill-color: var(--dim); display: block; }
+  #title { flex: 1; min-width: 0; }
+  #title b { display: block; font-size: 1.35em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title span { color: var(--dim); font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .chip { padding: .35em .9em; border: 1px solid rgba(var(--c), .6); letter-spacing: .25em; font-size: .8em; text-transform: uppercase; }
+  .chip.done { border-color: rgb(var(--ok)); color: rgb(var(--ok)); } .chip.failed, .chip.cancelled { border-color: rgb(var(--bad)); color: rgb(var(--bad)); }
+  .chip.waiting { border-color: rgb(var(--warn)); color: rgb(var(--warn)); animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .45; } }
+  button { cursor: pointer; font: inherit; color: #eafaff; background: rgba(4, 30, 52, .75); border: 1px solid rgba(var(--c), .55); padding: .55em 1em; letter-spacing: .15em; font-size: .85em; }
+  button:hover { background: rgba(var(--c), .22); box-shadow: 0 0 14px rgba(var(--c), .5); }
+  button.bad { border-color: rgba(var(--bad), .7); }
+  button:disabled { opacity: .35; cursor: default; box-shadow: none; }
+  main { display: grid; grid-template-columns: minmax(230px, 19vw) 1fr minmax(280px, 25vw); gap: 1.2vw; min-height: 0; }
+  .panel { position: relative; background: linear-gradient(150deg, rgba(8, 40, 66, .45), rgba(2, 12, 24, .6)); border: 1px solid rgba(var(--c), .3);
+    padding: 1em; min-height: 0; display: flex; flex-direction: column;
+    clip-path: polygon(0 0, calc(100% - 1em) 0, 100% 1em, 100% 100%, 1em 100%, 0 calc(100% - 1em)); }
+  .panel::before { content: ""; position: absolute; left: 0; top: 0; width: 3em; height: 2px; background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); }
+  .panel h2 { font-size: .8em; font-weight: 500; letter-spacing: .35em; color: rgb(var(--c2)); margin-bottom: .8em; display: flex; justify-content: space-between; gap: 1em; }
+  .panel h2 small { letter-spacing: .1em; color: var(--dim); font-weight: 400; }
+  .scroll { overflow: auto; min-height: 0; flex: 1; }
+  .scroll::-webkit-scrollbar { width: 6px; } .scroll::-webkit-scrollbar-thumb { background: rgba(var(--c), .35); }
+  .col { display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; }
+  /* pipeline */
+  #ring { width: 100%; max-width: 160px; margin: 0 auto .6em; display: block; }
+  #ring circle { fill: none; stroke-width: 6; } #ring .bg { stroke: rgba(var(--c), .15); }
+  #ring .fg { stroke: rgb(var(--c)); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .6s; filter: drop-shadow(0 0 4px rgb(var(--c))); }
+  #ring text { fill: #f2fcff; font-size: 20px; text-anchor: middle; dominant-baseline: middle; }
+  #stages { list-style: none; display: flex; flex-direction: column; gap: .35em; }
+  #stages li { display: grid; grid-template-columns: 1.4em 1fr; gap: .2em .5em; align-items: start; font-size: .92em; padding: .3em .2em; border-left: 2px solid transparent; }
+  #stages li i { width: .8em; height: .8em; margin-top: .3em; border-radius: 50%; border: 1px solid rgba(var(--c), .6); }
+  #stages li small { grid-column: 2; color: var(--dim); font-size: .82em; word-break: break-word; }
+  #stages li.running { border-left-color: rgb(var(--c)); background: rgba(var(--c), .07); }
+  #stages li.running i { background: rgb(var(--c)); box-shadow: 0 0 8px rgb(var(--c)); animation: blink 1s infinite; }
+  #stages li.done i { background: rgb(var(--ok)); border-color: rgb(var(--ok)); }
+  #stages li.failed i { background: rgb(var(--bad)); border-color: rgb(var(--bad)); }
+  #stages li.skipped { opacity: .45; } #stages li.pending { opacity: .7; }
+  /* center */
+  .tabs { display: flex; gap: .4em; margin-bottom: .7em; }
+  .tabs button.on { background: rgba(var(--c), .28); }
+  #view { flex: 1; min-height: 0; position: relative; background: rgba(0, 8, 16, .6); border: 1px solid rgba(var(--c), .2); }
+  #view iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+  #view .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .8em; padding: .8em; overflow: auto; height: 100%; }
+  #view .shots figure { border: 1px solid rgba(var(--c), .35); } #view .shots img { width: 100%; display: block; }
+  #view .shots figcaption { font-size: .8em; color: var(--dim); padding: .3em .5em; }
+  #view .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); text-align: center; padding: 2em; line-height: 1.6; }
+  #view .spec { padding: 1em 1.2em; overflow: auto; height: 100%; line-height: 1.5; }
+  #view .spec h3 { color: rgb(var(--c2)); letter-spacing: .2em; font-size: .85em; margin: 1em 0 .4em; font-weight: 500; }
+  #view .spec .sw { display: inline-block; width: 1.4em; height: 1.4em; vertical-align: middle; border: 1px solid #fff3; margin-right: .3em; }
+  #term { height: 26vh; }
+  #log { font-size: .8em; line-height: 1.45; white-space: pre-wrap; word-break: break-word; color: #bfe6f5; }
+  #log .j { color: rgb(var(--c2)); } #log .q { color: rgb(var(--warn)); } #log .e { color: rgb(var(--bad)); } #log .ok { color: rgb(var(--ok)); }
+  /* right */
+  .list { list-style: none; display: flex; flex-direction: column; gap: .3em; font-size: .88em; }
+  .list li { display: flex; gap: .6em; align-items: baseline; }
+  .list li .tag { font-size: .72em; letter-spacing: .12em; padding: .05em .45em; border: 1px solid rgba(var(--c), .4); color: var(--dim); text-transform: uppercase; flex: none; }
+  .list li .st { margin-left: auto; color: var(--dim); font-size: .85em; flex: none; }
+  .tests li b { width: 5.5em; flex: none; font-weight: 500; letter-spacing: .08em; }
+  .ok { color: rgb(var(--ok)); } .bad { color: rgb(var(--bad)); } .dim { color: var(--dim); }
+  .err { font-size: .8em; line-height: 1.4; padding: .45em .6em; border-left: 2px solid rgb(var(--bad)); background: rgba(var(--bad), .07); margin-bottom: .4em; white-space: pre-wrap; word-break: break-word; max-height: 9em; overflow: hidden; }
+  .rep { font-size: .85em; padding: .4em 0; border-bottom: 1px solid rgba(var(--c), .15); }
+  .rep b { color: rgb(var(--c2)); font-weight: 500; }
+  /* bottom */
+  footer { display: flex; gap: .8em; align-items: center; }
+  footer form { flex: 1; display: flex; border: 1px solid rgba(var(--c), .5); background: rgba(2, 16, 30, .7); }
+  footer input { flex: 1; background: none; border: 0; outline: 0; color: var(--txt); font: inherit; padding: .8em 1em; }
+  #ask { display: none; align-items: center; gap: 1em; padding: .7em 1em; border: 1px solid rgb(var(--warn)); background: rgba(40, 26, 0, .55); }
+  #ask.show { display: flex; } #ask p { flex: 1; color: #ffe6bd; }
+  #hist { display: none; position: absolute; right: 2vw; top: 8vh; width: min(520px, 90vw); max-height: 70vh; z-index: 5; }
+  #hist.show { display: flex; }
+  #hist li { display: grid; grid-template-columns: 1fr auto; gap: .1em 1em; padding: .5em 0; border-bottom: 1px solid rgba(var(--c), .15); }
+  #hist li small { color: var(--dim); grid-column: 1 / -1; word-break: break-all; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; overflow: auto; } html, body { overflow: auto; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>FORGE<small>JARVIS PROJECT BUILDER</small></h1>
+    <div id="title"><b id="name">No project yet</b><span id="request">Say “Jarvis, build me a …” or type it below.</span></div>
+    <span class="chip" id="status">IDLE</span><span class="mono dim" id="elapsed"></span>
+    <button id="btnFix" title="Test and repair the project">FIX ERRORS</button>
+    <button id="btnTest">RUN TESTS</button>
+    <button id="btnOpen">OPEN APP</button>
+    <button id="btnFolder">OPEN IN VS CODE</button>
+    <button id="btnHist">PROJECTS</button>
+    <button id="btnPause">PAUSE</button>
+    <button class="bad" id="btnCancel">CANCEL</button>
+  </header>
+  <main>
+    <div class="col">
+      <div class="panel" style="flex:1">
+        <h2>PIPELINE <small id="stageNow"></small></h2>
+        <svg id="ring" viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="50"/><circle class="fg" id="ringFg" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/><text x="60" y="62" id="pct">0%</text></svg>
+        <ul id="stages" class="scroll"></ul>
+      </div>
+    </div>
+    <div class="col">
+      <div class="panel" style="flex:1">
+        <div class="tabs"><button data-tab="preview" class="on">LIVE PREVIEW</button><button data-tab="shots">SCREENSHOTS</button><button data-tab="spec">SPECIFICATION</button>
+          <span style="flex:1"></span><span class="mono dim" id="url"></span></div>
+        <div id="view"></div>
+      </div>
+      <div class="panel" id="term"><h2>TERMINAL <small id="folder" class="mono"></small></h2><div class="scroll"><div id="log" class="mono"></div></div></div>
+    </div>
+    <div class="col">
+      <div class="panel" style="flex:1.1"><h2>TESTS <small id="testSum"></small></h2><ul class="list tests scroll" id="tests"></ul></div>
+      <div class="panel" style="flex:1.2"><h2>ERRORS <small id="errCount"></small></h2><div class="scroll" id="errors"></div></div>
+      <div class="panel" style="flex:1.1"><h2>SELF-REPAIR HISTORY</h2><div class="scroll" id="repairs"></div></div>
+      <div class="panel" style="flex:1.3"><h2>FILES <small id="fileCount"></small></h2><ul class="list scroll" id="files"></ul></div>
+    </div>
+  </main>
+  <footer>
+    <div id="ask"><p id="askText"></p><p id="askWhy" style="opacity:.75;font-size:12px;margin:4px 0 8px"></p><button id="yes">YES</button><button class="bad" id="no">NO</button></div>
+    <form id="cmd" autocomplete="off"><input id="input" placeholder="Build me a futuristic e-commerce website…  ·  improve the UI  ·  add a wishlist  ·  fix all errors" maxlength="500"><button type="submit">SEND</button></form>
+    <button onclick="location.href='/'">◂ HUD</button>
+  </footer>
+  <div class="panel" id="hist"><h2>BUILD HISTORY <small><button id="histClose">✕</button></small></h2><ul class="scroll" id="histList" style="list-style:none"></ul></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis": "1" }, body: JSON.stringify(body || {}) });
+let tab = "preview", J = null, lastUrl = "", lastLogLen = 0, lastShots = "";
+
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
+  tab = b.dataset.tab; document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b)); lastUrl = ""; lastShots = ""; renderView(true);
+});
+function renderView(force) {
+  const v = $("view");
+  if (!J) { v.innerHTML = '<div class="empty">The live preview of your project appears here once it is running.<br>Try: “Jarvis, build me a futuristic portfolio website”.</div>'; return; }
+  if (tab === "preview") {
+    if (J.url && (force || J.url !== lastUrl)) { lastUrl = J.url; v.innerHTML = `<iframe src="${esc(J.url)}" title="Live preview"></iframe>`; }
+    else if (!J.url) { lastUrl = ""; v.innerHTML = `<div class="empty">${J.status === "running" || J.status === "waiting" ? "Building… the preview opens when the app passes its tests and is running." : "The app isn't running. Press OPEN APP to start it."}</div>`; }
+  } else if (tab === "shots") {
+    const key = (J.screens || []).join("|") + J.id;
+    if (force || key !== lastShots) {
+      lastShots = key;
+      v.innerHTML = (J.screens || []).length ? `<div class="shots">${J.screens.map((s) => `<figure><img src="/builder/screen?name=${encodeURIComponent(s)}&t=${Date.now()}" alt="${esc(s)}"><figcaption>${esc(s)}</figcaption></figure>`).join("")}</div>`
+        : '<div class="empty">Screenshots from the browser tests (desktop and phone) appear here.</div>';
+    }
+  } else if (force || tab === "spec") {
+    const s = J.spec || {}, d = s.design || {}, pal = d.palette || {};
+    v.innerHTML = `<div class="spec"><h3>OBJECTIVE</h3>${esc(s.objective || J.request)}
+      <h3>STACK</h3>${esc(s.stack || "")}
+      <h3>FEATURES</h3>${(s.features || []).map((f) => `• ${esc(f)}`).join("<br>")}
+      <h3>DESIGN SYSTEM</h3>${esc(d.style || "")}<br>${Object.entries(pal).map(([k, c]) => `<span class="sw" style="background:${esc(c)}"></span>${esc(k)} ${esc(c)}`).join(" &nbsp; ")}
+      <br>Fonts: ${esc(JSON.stringify(d.fonts || {}))}
+      <h3>API CONTRACT</h3><span class="mono">${(s.api || []).map((a) => `${esc(a.method)} ${esc(a.path)} <span class="dim">${esc(a.auth || "")}</span>`).join("<br>")}</span>
+      <h3>WORKFLOWS UNDER TEST</h3>${(s.workflows || []).map((w) => `• ${esc(w)}`).join("<br>")}</div>`;
+  }
+}
+function render(st) {
+  J = st.job;
+  if (!J) { renderView(); $("stages").innerHTML = ""; renderHistory(st.history); return; }
+  $("name").textContent = (J.spec && J.spec.name) || J.request.slice(0, 60);
+  $("request").textContent = `${J.kind.toUpperCase()} · ${J.request}`;
+  $("status").textContent = J.status; $("status").className = `chip ${J.status}`;
+  $("elapsed").textContent = `${Math.floor(J.elapsed / 60)}:${String(J.elapsed % 60).padStart(2, "0")}`;
+  const off = 314.16 * (1 - J.progress / 100);
+  $("ringFg").setAttribute("stroke-dashoffset", off); $("pct").textContent = `${J.progress}%`;
+  const now = J.stages.find((s) => s.key === J.stage); $("stageNow").textContent = now ? now.label.toUpperCase() : "";
+  $("stages").innerHTML = J.stages.map((s) => `<li class="${s.status}"><i></i><span>${esc(s.label)}</span>${s.detail ? `<small>${esc(s.detail)}</small>` : ""}</li>`).join("");
+  $("url").textContent = J.url || ""; $("folder").textContent = J.folder || "";
+  // tests
+  const names = { static: "Static", backend: "Backend", unit: "Unit", browser: "Browser", e2e: "Workflow" };
+  const ts = Object.entries(J.tests || {});
+  $("tests").innerHTML = ts.length ? ts.map(([k, t]) => {
+    const ev = t.evidence || {}, bits = [];
+    if (ev.files_checked) bits.push(`${ev.files_checked} files`); if (ev.get_endpoints_checked != null) bits.push(`${ev.get_endpoints_checked} endpoints`);
+    if (ev.passed != null) bits.push(`${ev.passed} passed`); if (ev.failed) bits.push(`${ev.failed} failed`);
+    if (ev.pages) bits.push(`${ev.pages.length} pages`); if (ev.buttons_clicked != null) bits.push(`${ev.buttons_clicked} clicks`); if (ev.forms_submitted != null) bits.push(`${ev.forms_submitted} forms`);
+    const cls = t.status === "done" ? "ok" : t.status === "failed" ? "bad" : "dim";
+    return `<li><b class="${cls}">${names[k] || k}</b><span class="dim">${esc(bits.join(" · ") || t.status)}</span><span class="st ${cls}">${t.status === "done" ? "PASS" : t.status.toUpperCase()}</span></li>`;
+  }).join("") : '<li class="dim">Tests run after the code is written.</li>';
+  const pass = ts.filter(([, t]) => t.status === "done").length; $("testSum").textContent = ts.length ? `${pass}/${ts.filter(([, t]) => t.status !== "skipped").length} PASSING` : "";
+  // errors
+  $("errCount").textContent = J.errors.length ? `${J.errors.length} OPEN` : "";
+  $("errors").innerHTML = J.errors.length ? J.errors.map((e) => `<div class="err">${esc(e)}</div>`).join("") : `<p class="dim">${J.repairs.length ? "All problems fixed." : "No errors."}</p>`;
+  $("repairs").innerHTML = J.repairs.length ? J.repairs.slice().reverse().map((r) => `<div class="rep"><b>Round ${r.round}</b> · ${esc(r.root_cause || "")}<br><span class="dim">Changed: ${esc((r.files || []).join(", ") || "nothing")} → </span><span class="${/all tests pass/.test(r.result || "") ? "ok" : "dim"}">${esc(r.result || "testing…")}</span></div>`).join("") : '<p class="dim">Repairs appear here: root cause, files changed, result of the re-test.</p>';
+  $("fileCount").textContent = J.files.length ? `${J.files.length}` : "";
+  $("files").innerHTML = J.files.slice().reverse().map((f) => `<li><span class="tag">${esc(f.agent)}</span><span class="mono">${esc(f.path)}</span><span class="st">${esc(f.status)}</span></li>`).join("");
+  // log
+  if (J.log.length !== lastLogLen || true) {
+    const box = $("log"), sc = box.parentElement, atEnd = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 30;
+    box.innerHTML = J.log.map((l) => { const c = /JARVIS:/.test(l) ? "j" : /QUESTION|ANSWER/.test(l) ? "q" : /error|failed|Traceback|problem/i.test(l) ? "e" : /all tests pass|passed/i.test(l) ? "ok" : ""; return `<div class="${c}">${esc(l)}</div>`; }).join("");
+    if (atEnd) sc.scrollTop = sc.scrollHeight; lastLogLen = J.log.length;
+  }
+  // approval
+  $("ask").classList.toggle("show", !!J.question); $("askText").textContent = (J.question_details && J.question_details.what) || J.question || "";
+  const qd = J.question_details || {}; $("askWhy").textContent = [qd.why && ("Why: " + qd.why), qd.risk && ("Risk: " + qd.risk), qd.undo && ("Undo: " + qd.undo)].filter(Boolean).join("  ·  ");
+  const busy = st.busy; $("btnCancel").disabled = !busy; $("btnPause").disabled = !busy; $("btnPause").textContent = J.status === "paused" ? "RESUME" : "PAUSE"; ["btnFix", "btnTest", "btnOpen"].forEach((b) => $(b).disabled = busy || !J.folder); $("btnFolder").disabled = !J.folder;
+  renderView(); renderHistory(st.history);
+}
+function renderHistory(items) {
+  $("histList").innerHTML = (items || []).map((h) => `<li><b>${esc(h.name)}</b><span class="${h.status === "done" ? "ok" : "bad"}">${esc(h.status)}</span><small>${esc(h.when)} · ${esc(h.stack)} · ${esc(h.folder)}</small></li>`).join("") || '<li class="dim">No projects yet.</li>';
+}
+async function poll() { try { render(await (await fetch("/builder/state")).json()); } catch {} }
+async function send(text) { if (text && text.trim()) { try { await post("/command", { text }); } catch {} poll(); } }
+$("cmd").onsubmit = (e) => { e.preventDefault(); send($("input").value); $("input").value = ""; };
+$("yes").onclick = () => post("/builder/answer", { yes: true }).then(poll); $("no").onclick = () => post("/builder/answer", { yes: false }).then(poll);
+$("btnCancel").onclick = () => post("/builder/cancel").then(poll);
+$("btnPause").onclick = () => post(J.status === "paused" ? "/builder/resume" : "/builder/pause").then(poll);
+$("btnFix").onclick = () => send("fix all errors in the project"); $("btnTest").onclick = () => send("run all tests on the project");
+$("btnOpen").onclick = () => send("show me the working application"); $("btnFolder").onclick = () => send("open the project folder");
+$("btnHist").onclick = () => $("hist").classList.toggle("show"); $("histClose").onclick = () => $("hist").classList.remove("show");
+renderView(); poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>

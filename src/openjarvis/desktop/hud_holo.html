@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --c: 41, 190, 255; --hi: #bff0ff; --txt: #d8f3ff; --dim: #8fb9cf; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #01040a; color: var(--txt); overflow: hidden;
+    font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; user-select: none; }
+  #room { position: absolute; display: block; }
+  /* 1600x900 stage, scaled to fit the window so the layout never shifts */
+  #stage { position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; transform-origin: 0 0; }
+  .abs { position: absolute; }
+  .glow { color: var(--hi); text-shadow: 0 0 8px rgba(var(--c), .9); }
+  .glass { background: linear-gradient(160deg, rgba(10, 40, 66, .55), rgba(3, 16, 30, .62));
+    border: 1px solid rgba(var(--c), .45); border-radius: 10px; backdrop-filter: blur(6px);
+    box-shadow: 0 0 18px rgba(var(--c), .18), inset 0 0 22px rgba(var(--c), .08); }
+  .ttl { font-size: 13px; letter-spacing: .04em; color: #e9f9ff; display: flex; align-items: center; gap: 6px; }
+  .ttl svg { width: 13px; height: 13px; stroke: rgb(var(--c)); fill: none; stroke-width: 2; }
+
+  /* the main holographic display */
+  #display { left: 232px; top: 30px; width: 1092px; height: 640px; border-radius: 22px;
+    background: linear-gradient(180deg, rgba(8, 40, 70, .30), rgba(3, 14, 28, .40));
+    border: 1.5px solid rgba(var(--c), .55);
+    box-shadow: 0 0 40px rgba(var(--c), .25), inset 0 0 60px rgba(var(--c), .10); }
+  #display::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background-image: linear-gradient(rgba(var(--c), .05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(var(--c), .05) 1px, transparent 1px);
+    background-size: 28px 28px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 85%); }
+  .corner { position: absolute; width: 26px; height: 26px; border: 2px solid rgb(var(--c));
+    filter: drop-shadow(0 0 6px rgba(var(--c), 1)); }
+  .corner.tl { left: -2px; top: -2px; border-right: none; border-bottom: none; border-top-left-radius: 22px; }
+  .corner.tr { right: -2px; top: -2px; border-left: none; border-bottom: none; border-top-right-radius: 22px; }
+  .corner.bl { left: -2px; bottom: -2px; border-right: none; border-top: none; border-bottom-left-radius: 22px; }
+  .corner.br { right: -2px; bottom: -2px; border-left: none; border-top: none; border-bottom-right-radius: 22px; }
+
+  #clock { left: 264px; top: 44px; }
+  #clock b { font-size: 36px; font-weight: 500; letter-spacing: .02em; color: #f2fbff; text-shadow: 0 0 12px rgba(var(--c), .8); }
+  #clock small { font-size: 18px; margin-left: 4px; color: #e6f7ff; }
+  #clock div { font-size: 13px; color: #cde9f7; margin-top: 2px; }
+
+  #title { left: 520px; top: 46px; width: 520px; text-align: center; }
+  #title h1 { font-family: "Bahnschrift", "Segoe UI", system-ui; font-weight: 700; font-style: italic;
+    font-size: 54px; letter-spacing: .06em; line-height: 1;
+    background: linear-gradient(180deg, #ffffff 10%, #8fe3ff 55%, #1aa8ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 12px rgba(var(--c), .85)); }
+  #title p { margin-top: 6px; font-size: 16px; color: #e8f8ff; letter-spacing: .02em; }
+  .beat { position: absolute; top: 14px; width: 120px; height: 30px; }
+  .beat path { fill: none; stroke: rgb(var(--c)); stroke-width: 1.5; filter: drop-shadow(0 0 4px rgba(var(--c), 1));
+    stroke-dasharray: 300; animation: beat 2.6s linear infinite; }
+  @keyframes beat { from { stroke-dashoffset: 300; } to { stroke-dashoffset: -300; } }
+
+  #weather { left: 1060px; top: 70px; text-align: center; }
+  #weather .row { display: flex; align-items: center; gap: 8px; justify-content: center; }
+  #weather svg { width: 36px; height: 28px; stroke: #e8f8ff; fill: none; stroke-width: 1.6; filter: drop-shadow(0 0 4px rgba(var(--c), .9)); }
+  #weather b { font-size: 26px; font-weight: 500; color: #f2fbff; }
+  #weather div.city { font-size: 13px; color: #cde9f7; }
+  #weather::after { content: ""; position: absolute; right: -38px; top: 4px; height: 46px; border-right: 2px solid rgba(var(--c), .8);
+    box-shadow: 0 0 8px rgba(var(--c), 1); }
+
+  /* left menu */
+  #menu { left: 248px; top: 166px; width: 236px; padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+  .item { height: 50px; display: flex; align-items: center; gap: 14px; padding: 0 14px; cursor: pointer;
+    border: 1px solid rgba(var(--c), .32); border-radius: 8px; background: linear-gradient(90deg, rgba(var(--c), .12), rgba(var(--c), .02));
+    font-size: 15px; color: #f0faff; transition: background .15s, box-shadow .15s, border-color .15s; }
+  .item svg { width: 26px; height: 26px; stroke: rgb(var(--c)); fill: none; stroke-width: 1.7; flex: none;
+    filter: drop-shadow(0 0 5px rgba(var(--c), .9)); }
+  .item:hover, .item.on { background: linear-gradient(90deg, rgba(var(--c), .32), rgba(var(--c), .06));
+    border-color: rgba(var(--c), .85); box-shadow: 0 0 16px rgba(var(--c), .45); }
+
+  /* centre */
+  #holo { left: 496px; top: 120px; width: 540px; height: 560px; mix-blend-mode: screen;
+    -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+    mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%); }
+  #holo canvas { width: 100%; height: 100%; display: block; }
+  #ringsvg { left: 520px; top: 120px; width: 494px; height: 494px; pointer-events: none; }
+
+  /* right column */
+  #status { left: 1030px; top: 202px; width: 278px; padding: 10px 12px 12px; }
+  #gauges { display: flex; justify-content: space-between; margin-top: 8px; }
+  .gauge { position: relative; width: 76px; height: 76px; }
+  .gauge svg { width: 76px; height: 76px; transform: rotate(-90deg); }
+  .gauge circle { fill: none; stroke-width: 6; }
+  .gauge .bg { stroke: rgba(255, 255, 255, .08); }
+  .gauge .fg { stroke-linecap: round; transition: stroke-dashoffset .8s ease; }
+  .gauge div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .gauge small { font-size: 9.5px; letter-spacing: .06em; }
+  .gauge b { font-size: 17px; font-weight: 600; color: #f2fbff; }
+  #launch { left: 1030px; top: 340px; width: 278px; padding: 10px 12px 12px; }
+  #apps { display: flex; justify-content: space-between; margin-top: 10px; }
+  .app { width: 46px; height: 42px; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
+    border: 1px solid rgba(var(--c), .28); background: rgba(var(--c), .06); transition: box-shadow .15s, background .15s; }
+  .app:hover { background: rgba(var(--c), .2); box-shadow: 0 0 14px rgba(var(--c), .5); }
+  .app svg { width: 28px; height: 28px; }
+  #tasks { left: 1030px; top: 446px; width: 278px; padding: 10px 12px 12px; }
+  #tasklist { list-style: none; margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+  #tasklist li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #e3f6ff; }
+  #tasklist li .box { width: 13px; height: 13px; border: 1.5px solid #cfefff; border-radius: 2px; display: grid; place-items: center; font-size: 10px; }
+  #tasklist li .st { margin-left: auto; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; }
+  .st.ok { background: #2ee6a0; box-shadow: 0 0 8px #2ee6a0; }
+  .st.ok::after { content: ""; width: 6px; height: 3px; border-left: 2px solid #032; border-bottom: 2px solid #032; transform: rotate(-45deg) translate(1px, -1px); }
+  .st.busy { border: 2px solid rgb(var(--c)); border-top-color: transparent; animation: spin 0.9s linear infinite; }
+  .st.idle { border: 2px solid rgba(var(--c), .9); }
+  .st.bad { background: #ff5468; box-shadow: 0 0 8px #ff5468; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* far right: network map + globe */
+  #intel { left: 1334px; top: 112px; width: 250px; height: 262px; padding: 10px; }
+  #map { width: 228px; height: 114px; display: block; margin-top: 6px; }
+  #chart { width: 228px; height: 92px; display: block; margin-top: 8px; }
+  #netv { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; margin-top: 4px; }
+  #globe { left: 1338px; top: 380px; width: 240px; height: 240px; }
+  #globe canvas { width: 100%; height: 100%; display: block; }
+  #pedestal { left: 1372px; top: 598px; width: 172px; height: 40px; border-radius: 50%;
+    background: radial-gradient(ellipse, rgba(var(--c), .55), rgba(var(--c), .08) 55%, transparent 72%);
+    box-shadow: 0 0 30px rgba(var(--c), .45); }
+
+  /* mic + waveform */
+  #wave { left: 440px; top: 580px; width: 650px; height: 90px; pointer-events: none; }
+  #mic { left: 721px; top: 586px; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: radial-gradient(circle, rgba(8, 40, 70, .95) 55%, rgba(var(--c), .35));
+    border: 2px solid rgba(var(--c), .95); box-shadow: 0 0 24px rgba(var(--c), .85), inset 0 0 22px rgba(var(--c), .5); }
+  #mic svg { width: 40px; height: 40px; stroke: #f0fbff; fill: none; stroke-width: 1.7; filter: drop-shadow(0 0 6px rgba(var(--c), 1)); }
+  #mic::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(var(--c), .55);
+    animation: ripple 2.2s ease-out infinite; }
+  #mic.off { border-color: #ff5a72; box-shadow: 0 0 22px rgba(255, 90, 114, .8); }
+  #mic.off::after { display: none; } #mic .slash { display: none; } #mic.off .slash { display: block; }
+  @keyframes ripple { from { transform: scale(.9); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+  #statetext { left: 617px; top: 686px; width: 300px; text-align: center; font-size: 16px; color: #eaf9ff;
+    text-shadow: 0 0 8px rgba(var(--c), .9); }
+
+  /* captions, confirm and command bar on the desk */
+  #captions { left: 450px; top: 724px; width: 634px; display: flex; flex-direction: column; gap: 4px; align-items: center;
+    font-size: 14.5px; line-height: 1.35; text-shadow: 0 1px 6px #000; text-align: center; }
+  .line { opacity: 0; animation: fadein .35s forwards; }
+  .line.you { color: #a9cde0; } .line.you b { color: #eef9ff; font-weight: 600; }
+  .line.jarvis { color: #f0fbff; } .line.error { color: #ffb4b4; }
+  @keyframes fadein { to { opacity: 1; } }
+  #ask { left: 450px; top: 820px; width: 634px; height: 46px; display: flex; gap: 8px; padding: 5px 6px 5px 14px; border-radius: 23px; }
+  #ask input { flex: 1; background: transparent; border: none; outline: none; color: #eef9ff; font: inherit; font-size: 14px; }
+  #ask input::placeholder { color: rgba(170, 210, 230, .55); }
+  button { background: rgba(var(--c), .08); color: #dff6ff; border: 1px solid rgba(var(--c), .5); border-radius: 18px;
+    padding: 6px 14px; font: inherit; font-size: 12px; letter-spacing: .08em; cursor: pointer; }
+  button:hover { background: rgba(var(--c), .25); box-shadow: 0 0 12px rgba(var(--c), .5); }
+  #confirm { left: 450px; top: 768px; width: 634px; display: none; align-items: center; gap: 10px; padding: 8px 12px;
+    border-color: rgba(255, 196, 60, .7); }
+  #confirm.show { display: flex; }
+  #confirm p { flex: 1; font-size: 13.5px; color: #ffe2a8; }
+  #yes { border-color: #2ee6a0; color: #b9ffe3; } #no { border-color: #ff6a7c; color: #ffc0c8; }
+  #stop { right: 18px; top: 14px; border-color: rgba(255, 90, 114, .7); color: #ffc0c8; letter-spacing: .25em; }
+
+  /* drawers opened from the menu */
+  #drawer { left: 496px; top: 166px; width: 360px; max-height: 470px; padding: 14px; display: none; overflow: auto; z-index: 5;
+    background: linear-gradient(160deg, rgba(8, 34, 58, .92), rgba(2, 12, 24, .94)); }
+  #drawer.show { display: block; }
+  #drawer h3 { font-size: 15px; font-weight: 600; color: #f2fbff; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  #drawer h3 button { padding: 2px 10px; }
+  #drawer .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #drawer .grid button { border-radius: 8px; text-align: left; letter-spacing: .02em; font-size: 12.5px; padding: 9px 10px; }
+  #drawer .note { font-size: 12px; color: var(--dim); line-height: 1.5; margin: 8px 0; }
+  #drawer .field { display: flex; gap: 6px; margin: 8px 0; }
+  #drawer .field input, #drawer .field select { flex: 1; min-width: 0; background: rgba(0, 0, 0, .35); border: 1px solid rgba(var(--c), .4);
+    border-radius: 8px; color: #eef9ff; font: inherit; font-size: 13px; padding: 7px 9px; outline: none; }
+  #drawer .field select { flex: none; width: 92px; }
+  #drawer .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; font-size: 13px; }
+  #drawer .kv span:nth-child(odd) { color: var(--dim); } #drawer .kv span:nth-child(even) { color: #f0fbff; text-align: right; font-variant-numeric: tabular-nums; }
+  #drawer .chat { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; margin-bottom: 8px; }
+  #drawer .chat div { font-size: 13px; line-height: 1.4; padding: 7px 10px; border-radius: 10px; max-width: 92%; user-select: text; }
+  #drawer .chat .me { align-self: flex-end; background: rgba(var(--c), .18); }
+  #drawer .chat .ai { align-self: flex-start; background: rgba(255, 255, 255, .06); border-left: 2px solid rgb(var(--c)); }
+  #drawer ul { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  #drawer ul li { display: flex; gap: 8px; } #drawer ul li span { color: rgba(var(--c), .9); flex: none; }
+  #drawer .chip { display: inline-block; margin: 3px 4px 0 0; padding: 5px 9px; border-radius: 14px; font-size: 12px;
+    border: 1px solid rgba(var(--c), .4); cursor: pointer; color: #dff6ff; }
+  #drawer .chip:hover { background: rgba(var(--c), .2); }
+
+  #offline { position: fixed; inset: 0; display: none; z-index: 9; align-items: center; justify-content: center;
+    background: rgba(2, 6, 12, .85); color: #ff9b9b; letter-spacing: .35em; font-size: 12px; }
+  #boot { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    gap: 8px; background: radial-gradient(circle, rgba(1, 5, 11, .3), rgba(1, 5, 11, .97)); pointer-events: none;
+    transition: opacity 1.2s ease; font-family: Consolas, "Cascadia Mono", monospace; }
+  #boot.done { opacity: 0; }
+  #boot h1 { font-family: "Bahnschrift", system-ui; font-style: italic; letter-spacing: .4em; font-size: 34px;
+    color: rgb(var(--c)); text-shadow: 0 0 24px rgba(var(--c), .9); margin-bottom: 14px; }
+  #boot p { font-size: 12px; letter-spacing: .12em; color: rgba(var(--c), .9); opacity: 0; animation: fadein .3s forwards; }
+</style>
+<script type="importmap">
+  { "imports": { "three": "/assets/three.module.min.js", "three/addons/": "/assets/jsm/" } }
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="room"></canvas>
+  <div id="display" class="abs"><i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i></div>
+
+  <div id="clock" class="abs"><b id="time">--:--</b><small id="ampm"></small><div id="date"></div></div>
+  <div id="title" class="abs">
+    <svg class="beat" style="left:-10px" viewBox="0 0 150 30"><path d="M0 15 H60 L66 6 L72 25 L78 2 L84 28 L90 15 H150"/></svg>
+    <h1>JARVIS AI</h1><p>Your Personal AI Assistant</p>
+    <svg class="beat" style="right:-10px; transform: scaleX(-1)" viewBox="0 0 150 30"><path d="M0 15 H60 L66 6 L72 25 L78 2 L84 28 L90 15 H150"/></svg>
+  </div>
+  <div id="weather" class="abs" title="Set weather_city in [desktop] of config.toml">
+    <div class="row"><svg id="wicon" viewBox="0 0 36 28"></svg><b id="wtemp">--°C</b></div>
+    <div class="city" id="wcity">Weather</div>
+  </div>
+
+  <div id="menu" class="abs glass"></div>
+
+  <svg id="ringsvg" class="abs" viewBox="0 0 494 494"></svg>
+  <div id="holo" class="abs"><canvas id="holoc"></canvas></div>
+
+  <div id="status" class="abs glass">
+    <div class="ttl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>System Status</div>
+    <div id="gauges"></div>
+  </div>
+  <div id="launch" class="abs glass">
+    <div class="ttl"><svg viewBox="0 0 24 24"><path d="M5 19l4-4M14 4c3 0 6 3 6 6l-7 7-6-6 7-7z"/></svg>Quick Launch</div>
+    <div id="apps"></div>
+  </div>
+  <div id="tasks" class="abs glass">
+    <div class="ttl"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Active Tasks</div>
+    <ul id="tasklist"></ul>
+  </div>
+
+  <div id="intel" class="abs glass">
+    <div class="ttl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg>Network</div>
+    <canvas id="map"></canvas>
+    <canvas id="chart"></canvas>
+    <div id="netv"><span id="down">↓ –</span><span id="up">↑ –</span></div>
+  </div>
+  <div id="pedestal" class="abs"></div>
+  <div id="globe" class="abs"><canvas id="globec"></canvas></div>
+
+  <canvas id="wave" class="abs"></canvas>
+  <div id="mic" class="abs" title="Microphone on/off">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>
+      <path class="slash" d="M4 4l16 16" stroke="#ff7a8e"/></svg>
+  </div>
+  <div id="statetext" class="abs">Online</div>
+
+  <div id="captions" class="abs"></div>
+  <div id="confirm" class="abs glass"><p id="confirmText">Waiting for your answer</p>
+    <button id="yes">YES, DO IT</button><button id="no">NO</button></div>
+  <form id="ask" class="abs glass" autocomplete="off">
+    <input id="input" placeholder="Type a command or ask anything…" maxlength="500">
+    <button type="submit">SEND</button>
+  </form>
+  <button id="stop" class="abs" title="Stop speaking (Esc)">■ STOP</button>
+
+  <div id="drawer" class="abs glass"></div>
+</div>
+<div id="offline">CONNECTION LOST — RECONNECTING</div>
+<div id="boot"><h1>JARVIS AI</h1><div id="bootlines"></div></div>
+
+<script type="module">
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis": "1" },
+  body: JSON.stringify(body || {}) });
+
+// ── land mask: Natural Earth 110m (public domain), 2° cells, 180x90 ──────
+const MASK_B64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAf4AP/AAAAAAAAAAAAAAAAAAAAAAAAX/z///+AAAAAAAABAAAAAAAAAAAAAYd8P///wAA+AAAAAA8AAAAAAAAAAAwAnw////4AAIAAAAAAGAAAAAAAAAAADivwAf//wAAAAADAAf/wAHYAAAAAADoi3sAP//gAAAAAMAD///sAAAAgBgACfwz/AD/+gAAAwAEHf///+/8gBAP/7/nJdjwD/+AAAH/AA7f///////f4P//////h8H/gAAAf/6//f////////Mf/////9H4D8AeAA+ev///////////AP/////4A0B4AAAD5/////////////Af3////gHgA4AAAH5///////////LwAHgH///gHkAAAAAH4/////////+CIAABAB///4D+AAAAGCx/////////4A8AAIAAf///n/gAAAOCD/////////wA4AAAAAf///n/wAAAbP///////////AgAAAAAP/////wAAADf//////////9AAAAAAAF////0YAAAB///////////9AAAAAAAD////8EAAAB///////////5AAAAAAAD////2AAAAB/f5fP//////wAAAAAAAD////gAAAAfxnwPP//////jAAAAAAAD////AAAAAPCb3/n/////+CAAAAAAAD///8AAAAAfALf/n////+ECAAAAAAAB///8AAAAAGHQP/n/////mMAAAAAAAA///8AAAAAH+Ai///////E8AAAAAAAAf//wAAAAAP/AA///////BgAAAAAAAAP//gAAAAAf/73///////gAAAAAAAAAD/AQAAAAAf////f/////gAAAAAAAAAF+AQAAAAB///+/n/////AAAAAAAAAAC+AAAAAAB///+f0H////AAAAAAAAAAAeAwAAAAD////f/B///8gAAAAAAAAAAeGEAAAAH////v+B/z/AAAAAAAAAAAAPMAgAAAD////n+A/B+gAAAAAAAAAAAD8AAAAAD////n4AeB/AgAAAAAAAAAAAPAAAAAH////3gAcAfAgAAAAAAAAAAADAAAAAD////6AAcAfggAAAAAAAAAAABDwAAAD////8wAMATAIAAAAAAAAAAAAr/AAAB/////gAKASAAAAAAAAAAAAAAH/gAAA/////gACAAAIAAAAAAAAAAAAH/8AAAaH///AAAAsGAAAAAAAAAAAAAH/+AAAAB//+AAAAUOAAAAAAAAAAAAAP/+AAAAB//8AAAAYegAAAAAAAAAAAAP//gAAAD//4AAAAMeBgAAAAAAAAAAAP//8AAAB//wAAAAGdiuAAAAAAAAAAAf///AAAA//wAAAACAQHgAAAAAAAAAAP///gAAA//wAAAABwAHwgAAAAAAAAAH///AAAA//wAAAAACIDQIAAAAAAAAAH//+AAAAf/wAAAAAAAAAAAAAAAAAAAD//+AAAA//wgAAAAABxAAAAAAAAAAAD//+AAAA//wgAAAAAPxgBAAAAAAAAAA//8AAAA//jgAAAAAf5gAAAAAAAAAAAf/8AAAA//DgAAAAAf/gAAAAAAAAAAAf/8AAAAf/DAAAAAD//4CAAAAAAAAAAf/wAAAAf/DAAAAAH//4AAAAAAAAAAAf/AAAAAf+CAAAAAH//8AAAAAAAAAAAf/AAAAAP8AAAAAAH//+AAAAAAAAAAA/+AAAAAP8AAAAAAH//+AAAAAAAAAAA/+AAAAAH4AAAAAAD//+AAAAAAAAAAA/8AAAAAHwAAAAAADwf8AAAAAAAAAAA/gAAAAAAAAAAAAACAH4AIAAAAAAAAB/wAAAAAAAAAAAAAAAD4AEAAAAAAAAB+AAAAAAAAAAAAAAAAAAAGAAAAAAAAB6AAAAAAAAAAAAAAAAAwAMAAAAAAAAA8AAAAAAAAAAAAAAAAAQAYAAAAAAAAB4AAAAAAAAAAAAAAAAAAAwAAAAAAAAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAADwAAAAAAAAAACAAAAAAAAAAAAAAAAADgAAAAAAAAAAAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const MASK = (() => { const raw = atob(MASK_B64), bits = new Uint8Array(180 * 90);
+  for (let i = 0; i < bits.length; i++) bits[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1; return bits; })();
+const land = (lat, lon) => { const r = Math.floor((90 - lat) / 2), c = Math.floor((lon + 180) / 2);
+  return r >= 0 && r < 90 && c >= 0 && c < 180 && MASK[r * 180 + c] === 1; };
+
+// ── stage scaling ────────────────────────────────────────────────────────
+const stage = $("stage");
+let scale = 1;
+function fit() {
+  scale = Math.min(innerWidth / 1600, innerHeight / 900);
+  stage.style.transform = `scale(${scale}) translate(-800px, -450px)`;
+  const rw = innerWidth / scale, rh = innerHeight / scale, room = $("room");
+  Object.assign(room.style, { left: `${(1600 - rw) / 2}px`, top: `${(900 - rh) / 2}px`, width: `${rw}px`, height: `${rh}px` });
+  drawRoom();
+  resizeGL();
+}
+
+// ── background room: night city through tall windows, ceiling lights, desk ─
+function drawRoom() {
+  const cv = $("room"), dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#020812"); sky.addColorStop(0.45, "#061527"); sky.addColorStop(0.75, "#0a1c30"); sky.addColorStop(1, "#02060c");
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  // city glow on the horizon
+  const hz = g.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.7);
+  hz.addColorStop(0, "rgba(40,110,170,.35)"); hz.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = hz; g.fillRect(0, 0, W, H);
+  // skyline: three depth layers of buildings with lit windows
+  for (const [base, hmax, alpha, win] of [[0.70, 0.42, 0.55, 0.25], [0.74, 0.34, 0.8, 0.35], [0.78, 0.22, 1, 0.45]]) {
+    let x = -20;
+    while (x < W) {
+      const w = 18 + rnd() * 60, h = H * (0.06 + rnd() * hmax), top = H * base - h;
+      g.fillStyle = `rgba(4,12,22,${alpha})`; g.fillRect(x, top, w, h + H);
+      for (let wy = top + 6; wy < H * base; wy += 7) for (let wx = x + 3; wx < x + w - 3; wx += 6) {
+        if (rnd() < win * 0.5) { const warm = rnd() < 0.35;
+          g.fillStyle = warm ? `rgba(255,190,110,${0.25 + rnd() * 0.5})` : `rgba(120,200,255,${0.2 + rnd() * 0.45})`;
+          g.fillRect(wx, wy, 2, 2.5); }
+      }
+      if (rnd() < 0.15) { g.fillStyle = "rgba(255,60,60,.8)"; g.fillRect(x + w / 2, top - 4, 2, 2); }
+      x += w + rnd() * 6;
+    }
+  }
+  // bokeh
+  for (let i = 0; i < 70; i++) { const x = rnd() * W, y = H * (0.25 + rnd() * 0.5), r = 2 + rnd() * 9;
+    const b = g.createRadialGradient(x, y, 0, x, y, r); const warm = rnd() < 0.4;
+    b.addColorStop(0, warm ? "rgba(255,180,100,.35)" : "rgba(90,190,255,.35)"); b.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = b; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  // window mullions
+  g.fillStyle = "rgba(1,4,9,.92)";
+  for (let i = 0; i <= 9; i++) { const x = (i / 9) * W; g.fillRect(x - 5, 0, 10, H * 0.8); }
+  g.fillRect(0, H * 0.12, W, 6);
+  // ceiling ring lights
+  g.save(); g.shadowColor = "rgba(120,220,255,1)"; g.shadowBlur = 25;
+  for (const [ry, rw, a] of [[-0.01, 0.42, 0.9], [-0.035, 0.6, 0.6]]) {
+    g.strokeStyle = `rgba(200,240,255,${a})`; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(W / 2, H * ry - H * 0.02, W * rw, H * 0.06, 0, 0.15, Math.PI - 0.15); g.stroke(); }
+  g.restore();
+  const ceil = g.createLinearGradient(0, 0, 0, H * 0.1); ceil.addColorStop(0, "rgba(0,0,0,.75)"); ceil.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = ceil; g.fillRect(0, 0, W, H * 0.1);
+  // desk: dark glossy surface with the display's reflection
+  const deskTop = H * 0.79;
+  const desk = g.createLinearGradient(0, deskTop, 0, H);
+  desk.addColorStop(0, "#0b1a28"); desk.addColorStop(0.08, "#050c15"); desk.addColorStop(1, "#010306");
+  g.fillStyle = desk; g.fillRect(0, deskTop, W, H - deskTop);
+  const refl = g.createRadialGradient(W / 2, deskTop, 10, W / 2, deskTop, W * 0.45);
+  refl.addColorStop(0, "rgba(40,170,255,.30)"); refl.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = refl; g.fillRect(0, deskTop, W, H - deskTop);
+  g.strokeStyle = "rgba(120,210,255,.35)"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, deskTop); g.lineTo(W, deskTop); g.stroke();
+  // vignette
+  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.7)");
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+}
+
+// ── state ────────────────────────────────────────────────────────────────
+const COLORS = { idle: 0x29beff, listening: 0x29beff, heard: 0x7fdcff, thinking: 0xffb02e, speaking: 0x3ae8ff,
+  done: 0x2ee6a0, error: 0xff4f5e, stopped: 0xff3cc8, ignored: 0x4f7a8c, muted: 0x6b7f8c, sleeping: 0x2f86bd };
+const LABELS = { idle: "Online", listening: "Listening...", heard: "Processing...", thinking: "Thinking...", speaking: "Speaking...",
+  done: "Done", error: "Something went wrong", stopped: "Stopped", ignored: "Standing by", muted: "Microphone off",
+  sleeping: "Sleeping — say \u201cHey Jarvis\u201d" };
+let state = "idle", micOn = true, level = 0, levelTarget = 0, speak = 0, lastResult = null, S = {};
+const color = new THREE.Color(COLORS.idle), targetColor = new THREE.Color(COLORS.idle);
+function setState(s) {
+  if (!(s in COLORS)) return;
+  if (!micOn && (s === "listening" || s === "idle" || s === "sleeping")) s = "muted";
+  state = s; targetColor.setHex(COLORS[s]); $("statetext").textContent = LABELS[s] || s;
+  if (s === "done") lastResult = true; if (s === "error") lastResult = false;
+  renderTasks();
+}
+
+// ── holographic figure ───────────────────────────────────────────────────
+const uniforms = { uTime: { value: 0 }, uLevel: { value: 0 }, uColor: { value: color }, uIntro: { value: 0 } };
+let renderer, composer, scene, camera, figure, eyes = [], core, coreRings = [], contours = [], tinted = [], dust;
+function buildFigure() {
+  const pts = [];
+  const push = (x, y, z) => pts.push(x, y, z);
+  const fib = (n, fn) => { for (let i = 0; i < n; i++) { const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y),
+    th = Math.PI * (3 - Math.sqrt(5)) * i; fn(Math.cos(th) * r, y, Math.sin(th) * r); } };
+  // head: skull, cheekbones, jaw and chin
+  fib(7000, (x, y, z) => {
+    let sx = 0.43, sz = 0.5;
+    if (y < 0.05) { const k = (0.05 - y) / 1.05; sx *= 1 - 0.38 * k * k; sz *= 1 - 0.18 * k; }   // tapering jaw
+    if (z > 0.6 && Math.abs(y + 0.05) < 0.25) sz *= 1.04;                                     // brow / cheek ridge
+    if (z > 0.8 && Math.abs(x) < 0.12 && y > -0.35 && y < 0.15) sz *= 1.07 - Math.abs(x) * 0.3; // nose
+    push(x * sx, 1.72 + y * 0.6, z * sz);
+  });
+  // ear pieces
+  for (const s of [-1, 1]) for (let i = 0; i < 500; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.15;
+    push(s * (0.44 + Math.random() * 0.05), 1.72 + Math.sin(a) * r, Math.cos(a) * r * 0.9);
+  }
+  // neck with sternocleidomastoid lines
+  for (let i = 0; i < 1400; i++) {
+    const a = Math.random() * Math.PI * 2, y = 0.85 + Math.random() * 0.45, r = 0.19 + (1.3 - y) * 0.1;
+    push(Math.cos(a) * r, y, Math.sin(a) * r * 0.9);
+  }
+  // shoulders, chest and arms: muscular torso
+  for (let i = 0; i < 16000; i++) {
+    const y = -1.15 + Math.random() * 2.05;            // -1.15 .. 0.9
+    const t = (y + 1.15) / 2.05;
+    let w = 0.62 + 0.5 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5);
+    if (y > 0.5) w *= Math.sqrt(Math.max(0.05, 1 - Math.pow((y - 0.5) / 0.42, 2)));   // rounded deltoids
+    let d = 0.34 + 0.1 * t;
+    const a = Math.random() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    let px = Math.sign(c) * Math.pow(Math.abs(c), 0.75) * w, pz = Math.sign(s) * Math.pow(Math.abs(s), 0.75) * d;
+    if (s > 0 && y > -0.1 && y < 0.55) pz += 0.06 * Math.exp(-Math.pow((Math.abs(px) - 0.3) / 0.22, 2));  // pectorals
+    if (s > 0 && y < -0.1) pz += 0.03 * Math.cos(px * 18) * (Math.abs(px) < 0.3 ? 1 : 0);                   // abs
+    push(px, y, pz);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  g.setAttribute("seed", new THREE.BufferAttribute(new Float32Array(pts.length / 3).map(() => Math.random()), 1));
+  return g;
+}
+function initHolo() {
+  const cv = $("holoc");
+  renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false, powerPreference: "high-performance" });
+  renderer.setClearColor(0x000000, 1);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(34, 540 / 560, 0.1, 50);
+  camera.position.set(0, 1.0, 6.4);
+  const mat = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float uTime, uLevel, uIntro; attribute float seed; varying float vA; varying float vY;
+      void main() { vec3 p = position; p *= 1.0 + sin(uTime * 1.3) * 0.005 + uLevel * 0.012 * sin(seed * 40.0 + uTime * 12.0);
+        float revealY = uIntro * 3.8 - 1.3; float shown = 1.0 - smoothstep(revealY - 0.15, revealY, p.y);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = (1.0 + seed * 1.3) * (6.0 / -mv.z);
+        vA = smoothstep(-0.95, -0.2, p.y) * shown * (0.45 + 0.55 * seed); vY = p.y; }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uTime; varying float vA; varying float vY;
+      void main() { vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
+        float scan = 0.7 + 0.3 * sin(vY * 80.0 - uTime * 5.0);
+        float sweep = smoothstep(0.08, 0.0, abs(fract(uTime * 0.16) * 3.6 - 1.3 - vY)) * 1.5;
+        gl_FragColor = vec4(uColor * (0.65 + sweep), vA * scan * 0.55); }` });
+  figure = new THREE.Points(buildFigure(), mat);
+  scene.add(figure);
+  // wireframe contour slices (horizontal) and meridians on the head
+  const lineMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false });
+  tinted.push(lineMat);
+  const loop = (fn, n = 96) => { const p = []; for (let i = 0; i <= n; i++) p.push(fn(i / n)); const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), lineMat); figure.add(l); contours.push(l); };
+  for (let y = 1.25; y <= 2.25; y += 0.1) { const k = Math.sqrt(Math.max(0, 1 - ((y - 1.72) / 0.6) ** 2)); const j = y < 1.75 ? 1 - 0.38 * ((1.75 - y) / 0.63) ** 2 : 1;
+    loop((t) => new THREE.Vector3(Math.cos(t * 6.283) * 0.43 * k * j, y, Math.sin(t * 6.283) * 0.5 * k)); }
+  for (let m = 0; m < 10; m++) { const a = (m / 10) * Math.PI;
+    loop((t) => { const th = t * Math.PI * 2, y = Math.cos(th), r = Math.sin(th); const j = y < 0.05 ? 1 - 0.38 * ((0.05 - y) / 1.05) ** 2 : 1;
+      return new THREE.Vector3(Math.cos(a) * r * 0.43 * j, 1.72 + y * 0.6, Math.sin(a) * r * 0.5); }, 64); }
+  for (let y = -0.9; y <= 0.75; y += 0.15) { const t = (y + 1.15) / 2.05; let w = 0.62 + 0.5 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5);
+    if (y > 0.5) w *= Math.sqrt(Math.max(0.05, 1 - ((y - 0.5) / 0.42) ** 2));
+    loop((q) => { const a = q * 6.283, c = Math.cos(a), s = Math.sin(a);
+      return new THREE.Vector3(Math.sign(c) * Math.abs(c) ** 0.75 * w, y, Math.sign(s) * Math.abs(s) ** 0.75 * (0.34 + 0.1 * t)); }); }
+  // eyes
+  for (const x of [-0.15, 0.15]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.04, 16, 16), new THREE.MeshBasicMaterial({ color: 0xe8fbff }));
+    e.position.set(x, 1.76, 0.48); e.scale.set(1.8, 0.6, 0.5); figure.add(e); eyes.push(e); }
+  // energy core in the chest
+  core = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 24), new THREE.MeshBasicMaterial({ color: 0xe6fbff }));
+  core.position.set(0, 0.25, 0.47); figure.add(core);
+  const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  tinted.push(ringMat);
+  for (const [r, w, seg] of [[0.15, 0.03, 64], [0.21, 0.012, 64], [0.26, 0.02, 12]]) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(r, r + w, seg, 1, 0, seg === 12 ? Math.PI * 1.7 : Math.PI * 2), ringMat);
+    m.position.copy(core.position).setZ(0.48); figure.add(m); coreRings.push(m); }
+  // floating particles
+  const N = 700, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, r = 0.6 + Math.random() * 2.6;
+    pos.set([Math.cos(a) * r, -1.3 + Math.random() * 4, Math.sin(a) * r - 0.6], i * 3); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  dust = new THREE.Points(dg, new THREE.PointsMaterial({ color, size: 0.02, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+  tinted.push(dust.material); scene.add(dust);
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(540, 560), 0.75, 0.45, 0.15));
+  composer.addPass(new OutputPass());
+}
+
+// ── globe ────────────────────────────────────────────────────────────────
+let grend, gscene, gcam, globe, marker;
+function initGlobe() {
+  grend = new THREE.WebGLRenderer({ canvas: $("globec"), antialias: true, alpha: true });
+  grend.setClearColor(0x000000, 0);
+  gscene = new THREE.Scene();
+  gcam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); gcam.position.set(0, 0.6, 4.6); gcam.lookAt(0, 0, 0);
+  globe = new THREE.Group(); gscene.add(globe);
+  const toV = (lat, lon, r = 1) => { const p = (90 - lat) * Math.PI / 180, t = (lon + 180) * Math.PI / 180;
+    return new THREE.Vector3(-r * Math.sin(p) * Math.cos(t), r * Math.cos(p), r * Math.sin(p) * Math.sin(t)); };
+  const lp = [], sp = [];
+  for (let lat = -58; lat <= 84; lat += 1.6) { const n = Math.max(8, Math.round(225 * Math.cos(lat * Math.PI / 180)));
+    for (let i = 0; i < n; i++) { const lon = -180 + (i / n) * 360; const v = toV(lat, lon);
+      (land(lat, lon) ? lp : sp).push(v.x, v.y, v.z); } }
+  const mk = (arr, size, op) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+    const m = new THREE.PointsMaterial({ color: 0x5fd6ff, size, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
+    return new THREE.Points(g, m); };
+  globe.add(mk(lp, 0.03, 0.95)); globe.add(mk(sp.filter((_, i) => i % 9 < 3), 0.012, 0.25));
+  const lineMat = new THREE.LineBasicMaterial({ color: 0x1e9fe0, transparent: true, opacity: 0.25 });
+  for (let lat = -60; lat <= 60; lat += 30) { const p = []; for (let i = 0; i <= 72; i++) p.push(toV(lat, -180 + i * 5, 1.002));
+    globe.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), lineMat)); }
+  for (let lon = -180; lon < 180; lon += 30) { const p = []; for (let i = 0; i <= 36; i++) p.push(toV(-90 + i * 5, lon, 1.002));
+    globe.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p), lineMat)); }
+  const atm = new THREE.Mesh(new THREE.SphereGeometry(1.08, 48, 48), new THREE.ShaderMaterial({ transparent: true, side: THREE.BackSide,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+    vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `varying vec3 vN; void main(){ float i = pow(0.75 - abs(dot(vN, vec3(0,0,1))), 3.0); gl_FragColor = vec4(0.2,0.7,1.0,1.0) * i * 2.0; }` }));
+  gscene.add(atm);
+  marker = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe08a }));
+  marker.visible = false; globe.add(marker);
+  globe.userData.toV = toV;
+}
+
+function resizeGL() {
+  const dpr = Math.min(devicePixelRatio || 1, 2) * scale;
+  if (renderer) { renderer.setPixelRatio(dpr); renderer.setSize(540, 560, false); composer.setPixelRatio(dpr); composer.setSize(540, 560); }
+  if (grend) { grend.setPixelRatio(dpr); grend.setSize(240, 240, false); }
+}
+
+// ── centre rings (SVG, crisp at any scale) ───────────────────────────────
+function buildRings() {
+  const s = $("ringsvg"), c = 247, NS = "http://www.w3.org/2000/svg";
+  const add = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); s.appendChild(e); return e; };
+  const defs = add("defs", {});
+  defs.innerHTML = `<filter id="gl"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  const arc = (r, a0, a1) => { const p = (a) => [c + r * Math.cos(a), c + r * Math.sin(a)]; const [x0, y0] = p(a0), [x1, y1] = p(a1);
+    return `M${x0} ${y0} A${r} ${r} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1} ${y1}`; };
+  const g1 = add("g", { id: "r1", filter: "url(#gl)" });
+  const ring = (g, d, w, o) => { const e = document.createElementNS(NS, "path"); e.setAttribute("d", d); e.setAttribute("fill", "none");
+    e.setAttribute("stroke", "rgb(var(--c))"); e.setAttribute("stroke-width", w); e.setAttribute("opacity", o); e.style.stroke = "rgb(var(--c))"; g.appendChild(e); };
+  ring(g1, arc(228, -2.6, 0.4), 3, 0.9); ring(g1, arc(228, 0.9, 2.2), 3, 0.9);
+  ring(g1, arc(214, 0, 6.28), 1, 0.45);
+  const g2 = add("g", { id: "r2", filter: "url(#gl)" });
+  ring(g2, arc(200, -1.2, 1.0), 6, 0.55); ring(g2, arc(200, 2.0, 2.9), 6, 0.55);
+  ring(g2, arc(186, 0, 6.28), 0.8, 0.35);
+  const g3 = add("g", { id: "r3" });
+  for (let i = 0; i < 120; i++) { const a = (i / 120) * Math.PI * 2, r1 = 240, r2 = r1 + (i % 10 === 0 ? 9 : 4);
+    const l = document.createElementNS(NS, "line");
+    l.setAttribute("x1", c + r1 * Math.cos(a)); l.setAttribute("y1", c + r1 * Math.sin(a));
+    l.setAttribute("x2", c + r2 * Math.cos(a)); l.setAttribute("y2", c + r2 * Math.sin(a));
+    l.style.stroke = "rgb(var(--c))"; l.setAttribute("opacity", "0.55"); g3.appendChild(l); }
+  for (const id of ["r1", "r2", "r3"]) $(id).style.transformOrigin = "247px 247px";
+}
+
+// ── menu and drawers ─────────────────────────────────────────────────────
+const ICONS = {
+  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  system: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/>',
+  auto: '<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+  files: '<path d="M3 6h7l2 2h9v11H3z"/>',
+  web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  health: '<path d="M2 12h4l3-7 4 14 3-7h6"/>',
+};
+const MENU = [["voice", "Voice Control"], ["system", "System Control"], ["chat", "AI Chat"], ["auto", "Automation"],
+  ["files", "File Manager"], ["web", "Web Search"], ["code", "Code Assistant"], ["health", "Health Monitor"]];
+let openDrawer = "";
+for (const [key, label] of MENU) {
+  const d = document.createElement("div"); d.className = "item"; d.dataset.key = key;
+  d.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[key]}</svg>${label}`;
+  d.onclick = () => toggleDrawer(key);
+  $("menu").appendChild(d);
+}
+const chatLog = [];
+function toggleDrawer(key) {
+  openDrawer = openDrawer === key ? "" : key;
+  document.querySelectorAll(".item").forEach((e) => e.classList.toggle("on", e.dataset.key === openDrawer));
+  renderDrawer();
+}
+const btn = (label, cmd) => `<button data-cmd="${esc(cmd)}">${label}</button>`;
+const chip = (cmd) => `<span class="chip" data-cmd="${esc(cmd)}">${esc(cmd)}</span>`;
+function pct(v) { return v == null ? "–" : `${Math.round(v)}%`; }
+function renderDrawer() {
+  const d = $("drawer");
+  if (!openDrawer) { d.classList.remove("show"); return; }
+  const head = (t) => `<h3>${t}<button data-close>✕</button></h3>`;
+  let html = "";
+  switch (openDrawer) {
+    case "voice":
+      html = head("Voice Control") + `<div class="kv"><span>Microphone</span><span>${micOn ? "Listening" : "Off"}</span>
+        <span>Voice lock</span><span>${S.voice_lock ? "ON — only your voice" : "OFF"}</span>
+        <span>Control</span><span>${S.paused ? "Paused" : "Active"}</span>
+        <span>Brain</span><span>${esc(S.brain || "local")}${S.brain && S.brain !== "local" ? " (cloud)" : ""}</span></div>
+        <div class="grid" style="margin-top:12px"><button data-act="mic">${micOn ? "Turn mic off" : "Turn mic on"}</button>
+        <button data-act="stop">Stop speaking</button>${btn("Emergency stop", "emergency stop")}${btn("Resume control", "resume")}</div>
+        <p class="note">Say <b>"Jarvis"</b> then your request. Risky actions always ask "Yes, do it" or "No".</p>`;
+      break;
+    case "system":
+      html = head("System Control") + `<div class="grid">${btn("🔉 Volume down", "volume down")}${btn("🔊 Volume up", "volume up")}
+        ${btn("🔇 Mute", "mute")}${btn("▭ Show desktop", "show desktop")}${btn("☀ Brightness −", "decrease brightness")}
+        ${btn("☀ Brightness +", "increase brightness")}${btn("◱ Screenshot", "take a screenshot")}${btn("⚙ Settings", "open settings")}
+        ${btn("ᛒ Bluetooth", "open bluetooth settings")}${btn("📶 Wi-Fi", "open wifi settings")}${btn("🔒 Lock PC", "lock my computer")}
+        ${btn("⏻ Cancel shutdown", "cancel shutdown")}</div>
+        <p class="note">Shutdown, restart and sleep need a typed confirmation in the terminal, so they are not on this panel.</p>`;
+      break;
+    case "chat":
+      html = head("AI Chat") + `<div class="chat" id="chatbox">${chatLog.map((m) => `<div class="${m.me ? "me" : "ai"}">${esc(m.text)}</div>`).join("")
+        || '<p class="note">Ask anything. Jarvis answers here and out loud.</p>'}</div>
+        <form class="field" data-form="chat"><input name="q" placeholder="Ask Jarvis…"><button>ASK</button></form>`;
+      break;
+    case "auto":
+      html = head("Automation") + `<p class="note">One sentence, several steps. Tap to run:</p>
+        ${chip("open vs code and create a file inside it and write a java code for bubble sort")}
+        ${chip("open youtube and play lofi music")}${chip("open downloads and open my resume")}
+        ${chip("open chrome and search for today's tech news")}${chip("create a folder called Projects on my desktop")}
+        <p class="note" style="margin-top:12px">Recent actions</p><ul>${(S.recent || []).slice(0, 6).map((r) => `<li><span>${esc(r.time)}</span>${esc(r.text)}</li>`).join("")}</ul>`;
+      break;
+    case "files":
+      html = head("File Manager") + `<div class="grid">${btn("🖥 Desktop", "open desktop")}${btn("⬇ Downloads", "open downloads")}
+        ${btn("📄 Documents", "open documents")}${btn("🖼 Pictures", "open pictures")}</div>
+        <form class="field" data-form="find"><input name="q" placeholder="Find a file… e.g. resume"><button>FIND</button></form>
+        <form class="field" data-form="folder"><input name="q" placeholder="New folder name on Desktop"><button>CREATE</button></form>
+        <p class="note">Moving, renaming and deleting always ask you first. Deleted items go to the Recycle Bin.</p>`;
+      break;
+    case "web":
+      html = head("Web Search") + `<form class="field" data-form="web"><select name="e"><option value="google">Google</option>
+        <option value="youtube">YouTube</option><option value="chatgpt">ChatGPT</option><option value="perplexity">Perplexity</option></select>
+        <input name="q" placeholder="Search for…"><button>GO</button></form>
+        <div class="grid">${btn("GitHub", "open my github")}${btn("Gmail", "open gmail")}${btn("LeetCode", "open leetcode")}${btn("Maps", "open google maps")}</div>`;
+      break;
+    case "code":
+      html = head("Code Assistant") + `<form class="field" data-form="code"><select name="l"><option>java</option><option>python</option>
+        <option>javascript</option><option>c++</option></select><input name="q" placeholder="What should the code do?"><button>WRITE</button></form>
+        <p class="note">Writes the program into a new file and opens it in VS Code.</p>
+        <form class="field" data-form="askai"><input name="q" placeholder="Ask ChatGPT a coding question"><button>ASK</button></form>
+        <div class="grid">${btn("Open VS Code", "open vs code")}${btn("OpenJarvis project", "open vs code and open my openjarvis project")}</div>`;
+      break;
+    case "health":
+      html = head("Health Monitor") + `<div class="kv"><span>CPU</span><span>${pct(S.cpu)}</span><span>Memory</span><span>${pct(S.ram)}</span>
+        <span>GPU</span><span>${pct(S.gpu)}${S.gpu_name ? " · " + esc(S.gpu_name) : ""}</span><span>GPU memory</span><span>${pct(S.gpu_mem)}</span>
+        <span>GPU temperature</span><span>${S.gpu_temp != null ? Math.round(S.gpu_temp) + " °C" : "–"}</span>
+        <span>Disk C:</span><span>${pct(S.disk)}</span><span>Battery</span><span>${S.battery != null ? pct(S.battery) + (S.plugged ? " ⚡ charging" : "") : "–"}</span>
+        <span>Network</span><span>↓ ${fmtRate(S.net_down)} · ↑ ${fmtRate(S.net_up)}</span></div>
+        ${S.ram > 88 ? '<p class="note" style="color:#ffcf8a">Memory is almost full. Close unused apps or browser tabs to keep Jarvis fast.</p>' : ""}`;
+      break;
+  }
+  d.innerHTML = html; d.classList.add("show");
+  const box = $("chatbox"); if (box) box.scrollTop = box.scrollHeight;
+}
+$("drawer").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-cmd],[data-close],[data-act]"); if (!t) return;
+  if (t.dataset.close !== undefined) return toggleDrawer(openDrawer);
+  if (t.dataset.act === "mic") return toggleMic();
+  if (t.dataset.act === "stop") return post("/stop");
+  send(t.dataset.cmd);
+});
+$("drawer").addEventListener("submit", (e) => {
+  e.preventDefault(); const f = e.target, q = (f.q?.value || "").trim(); if (!q) return;
+  const kind = f.dataset.form;
+  if (kind === "chat") { chatLog.push({ me: true, text: q }); send(q); }
+  if (kind === "find") send(`find ${q}`);
+  if (kind === "folder") send(`create a folder called ${q} on my desktop`);
+  if (kind === "web") { const e2 = f.e.value;
+    send(e2 === "youtube" ? `play ${q} on youtube` : e2 === "google" ? `search google for ${q}` : `ask ${e2} ${q}`); }
+  if (kind === "code") send(`open vs code and create a file inside it and write a ${f.l.value} code for ${q}`);
+  if (kind === "askai") send(`ask chatgpt ${q}`);
+  f.q.value = ""; renderDrawer();
+});
+
+// ── quick launch, gauges, tasks ──────────────────────────────────────────
+const APPS = [
+  ["VS Code", "open vs code", '<path d="M17 3l4 2v14l-4 2L7 13l-3 2.5L2.5 14 6 12 2.5 10 4 8.5 7 11zM17 7.5L11 12l6 4.5z" fill="#2a9bf0"/>'],
+  ["Terminal", "open terminal", '<rect x="2.5" y="4" width="19" height="16" rx="2" fill="#0b1620" stroke="#cfe9f5" stroke-width="1.3"/><path d="M6 9l3 3-3 3M11 15h6" stroke="#e8f8ff" stroke-width="1.5" fill="none"/>'],
+  ["Chrome", "open chrome", '<circle cx="12" cy="12" r="10" fill="#e8453c"/><path d="M12 12L3.4 7A10 10 0 0 0 7 20.7z" fill="#2fa84f"/><path d="M12 12l-5 8.7A10 10 0 0 0 22 12z" fill="#f6c026"/><circle cx="12" cy="12" r="4.6" fill="#fff"/><circle cx="12" cy="12" r="3.6" fill="#3b7de8"/>'],
+  ["Spotify", "open spotify", '<circle cx="12" cy="12" r="10" fill="#1ed760"/><path d="M6.5 9.3c3.8-1.1 8-.7 11 1M7.2 12.4c3-.8 6.5-.5 9 .9M7.8 15.3c2.4-.6 5-.4 7 .7" stroke="#062" stroke-width="1.6" fill="none" stroke-linecap="round"/>'],
+  ["YouTube", "open youtube", '<rect x="2" y="5" width="20" height="14" rx="4" fill="#ff1f1f"/><path d="M10 9l5 3-5 3z" fill="#fff"/>'],
+];
+for (const [label, cmd, svg] of APPS) {
+  const a = document.createElement("div"); a.className = "app"; a.title = label;
+  a.innerHTML = `<svg viewBox="0 0 24 24">${svg}</svg>`; a.onclick = () => send(cmd); $("apps").appendChild(a);
+}
+const GAUGES = [["cpu", "CPU", "#3aa7ff"], ["ram", "RAM", "#b06bff"], ["gpu", "GPU", "#2ee6a0"]];
+const CIRC = 2 * Math.PI * 31;
+for (const [k, label, col] of GAUGES) {
+  const g = document.createElement("div"); g.className = "gauge";
+  g.innerHTML = `<svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="31"/><circle class="fg" id="g_${k}" cx="38" cy="38" r="31"
+    stroke="${col}" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC}" style="filter:drop-shadow(0 0 4px ${col})"/></svg>
+    <div><small style="color:${col}">${label}</small><b id="gv_${k}">–</b></div>`;
+  $("gauges").appendChild(g);
+}
+function setGauge(k, v) {
+  $("g_" + k).setAttribute("stroke-dashoffset", v == null ? CIRC : CIRC * (1 - Math.min(100, v) / 100));
+  $("gv_" + k).textContent = v == null ? "–" : `${Math.round(v)}%`;
+}
+function renderTasks() {
+  const items = [
+    ["Monitor System", S.cpu != null ? "ok" : "idle"],
+    ["Analyze & Respond", ["thinking", "heard", "speaking"].includes(state) ? "busy" : "idle"],
+    ["Automate Workflow", S.paused ? "bad" : lastResult === false ? "bad" : lastResult ? "ok" : "idle"],
+    ["Voice Lock", S.voice_lock ? "ok" : "idle"],
+  ];
+  $("tasklist").innerHTML = items.map(([t, st]) => `<li><span class="box">✓</span>${t}<span class="st ${st}"></span></li>`).join("");
+}
+
+// ── network map + chart ──────────────────────────────────────────────────
+const hist = { cpu: [], down: [] };
+let place = null;
+function fmtRate(kb) { if (kb == null) return "–"; return kb > 1024 ? `${(kb / 1024).toFixed(1)} MB/s` : `${Math.round(kb)} KB/s`; }
+function drawMap(t) {
+  const cv = $("map"), dpr = Math.min(devicePixelRatio || 1, 2) * scale, W = 228, H = 114;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  for (let r = 0; r < 90; r += 2) for (let c = 0; c < 180; c += 2) {
+    if (!MASK[r * 180 + c] && !MASK[r * 180 + c + 1]) continue;
+    const x = (c / 180) * W, y = (r / 90) * H * 1.25 - 6;
+    if (y < 0 || y > H) continue;
+    g.fillStyle = `rgba(90,200,255,${0.45 + 0.3 * Math.sin(c * 0.3 + r * 0.2 + t * 1.5)})`; g.fillRect(x, y, 1.6, 1.6);
+  }
+  if (place) { const x = ((place.lon + 180) / 360) * W, y = ((90 - place.lat) / 180) * H * 1.25 - 6, p = (t * 1.2) % 1;
+    g.strokeStyle = `rgba(255,224,138,${1 - p})`; g.beginPath(); g.arc(x, y, 2 + p * 9, 0, 7); g.stroke();
+    g.fillStyle = "#ffe08a"; g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); }
+}
+function drawChart() {
+  const cv = $("chart"), dpr = Math.min(devicePixelRatio || 1, 2) * scale, W = 228, H = 92;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  g.strokeStyle = "rgba(90,200,255,.12)"; for (let y = 0; y <= H; y += 23) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const n = 38, bw = W / n;
+  hist.cpu.slice(-n).forEach((v, i) => { const h = (v / 100) * (H - 6);
+    const gr = g.createLinearGradient(0, H - h, 0, H); gr.addColorStop(0, "rgba(90,210,255,.95)"); gr.addColorStop(1, "rgba(30,120,200,.15)");
+    g.fillStyle = gr; g.fillRect(i * bw + 1, H - h, bw - 2, h); });
+  const d = hist.down.slice(-n), max = Math.max(64, ...d);
+  g.strokeStyle = "#2ee6a0"; g.lineWidth = 1.5; g.shadowColor = "#2ee6a0"; g.shadowBlur = 6; g.beginPath();
+  d.forEach((v, i) => { const x = i * bw + bw / 2, y = H - 4 - (v / max) * (H - 12); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke(); g.shadowBlur = 0;
+  g.fillStyle = "rgba(200,235,250,.7)"; g.font = "9px Segoe UI"; g.fillText("CPU", 3, 10); g.fillStyle = "#2ee6a0"; g.fillText("DOWNLOAD", 28, 10);
+}
+
+// ── waveform ─────────────────────────────────────────────────────────────
+function drawWave(t, energy) {
+  const cv = $("wave"), dpr = Math.min(devicePixelRatio || 1, 2) * scale, W = 650, H = 90;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue("--c"), mid = 52;
+  for (let x = 20; x < W - 20; x += 4) {
+    const dx = Math.abs(x - W / 2); if (dx < 62) continue;
+    const d = dx / (W / 2), env = Math.exp(-Math.pow((d - 0.42) / 0.26, 2));
+    const noise = 0.45 + 0.55 * Math.abs(Math.sin(x * 0.37 + t * 9) * Math.sin(x * 0.11 - t * 5));
+    const h = Math.max(2, (0.18 + energy * 1.2) * env * noise * 70);
+    g.fillStyle = `rgba(${rgb}, ${0.35 + env * 0.65})`; g.shadowColor = `rgba(${rgb}, .9)`; g.shadowBlur = 5;
+    g.fillRect(x, mid - h / 2, 2, h);
+  }
+  g.shadowBlur = 0; g.fillStyle = `rgba(${rgb}, .5)`;
+  for (let x = 20; x < W - 20; x += 4) if (Math.abs(x - W / 2) >= 62) g.fillRect(x, mid - 0.5, 2, 1);
+}
+
+// ── animation loop ───────────────────────────────────────────────────────
+const clock = new THREE.Clock(); let lastT = 0, intro = 0, mx = 0, my = 0;
+addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
+function frame() {
+  requestAnimationFrame(frame);
+  const t = clock.getElapsedTime(), dt = Math.min(0.1, t - lastT); lastT = t;
+  color.lerp(targetColor, 1 - Math.pow(0.02, dt));
+  document.documentElement.style.setProperty("--c", `${(color.r * 255) | 0}, ${(color.g * 255) | 0}, ${(color.b * 255) | 0}`);
+  level += (levelTarget - level) * 0.25; levelTarget *= 0.9;
+  speak = state === "speaking" ? 0.35 + 0.4 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.4)) : speak * 0.88;
+  const energy = state === "listening" ? level : state === "speaking" ? speak : state === "thinking" ? 0.35 : state === "sleeping" ? 0.02 : 0.06;
+  drawWave(t, energy); drawMap(t);
+  const spin = state === "thinking" ? 3 : 1;
+  $("r1").style.transform = `rotate(${t * 8 * spin}deg)`; $("r2").style.transform = `rotate(${-t * 5 * spin}deg)`;
+  $("r3").style.transform = `rotate(${t * 2}deg)`;
+  if (renderer) {
+    for (const m of tinted) m.color.copy(color);
+    intro = Math.min(1, intro + dt * 0.4);
+    uniforms.uTime.value = t; uniforms.uLevel.value = energy; uniforms.uIntro.value = intro;
+    figure.rotation.y = Math.sin(t * 0.35) * 0.18 + mx * 0.35;
+    figure.rotation.x = my * 0.06 + (state === "speaking" ? Math.sin(t * 7) * 0.01 : 0);
+    const eg = state === "speaking" ? 1.2 + speak : state === "thinking" ? 1 + 0.4 * Math.sin(t * 6) : state === "sleeping" ? 0.35 : 1;
+    eyes.forEach((e) => e.scale.set(1.8 * eg, 0.6 * eg, 0.5));
+    core.scale.setScalar(1 + 0.15 * Math.sin(t * 3) + energy * 0.8);
+    coreRings.forEach((r, i) => (r.rotation.z += dt * (i % 2 ? -1 : 1) * (0.8 + i) * spin));
+    contours.forEach((c, i) => (c.material.opacity = 0.16 + energy * 0.45 * (0.5 + 0.5 * Math.sin(t * 4 + i))));
+    const arr = dust.geometry.attributes.position.array;
+    for (let i = 1; i < arr.length; i += 3) { arr[i] += dt * (0.08 + energy * 0.5); if (arr[i] > 2.8) arr[i] = -1.3; }
+    dust.geometry.attributes.position.needsUpdate = true;
+    camera.lookAt(0, 0.95, 0);
+    composer.render();
+  }
+  if (grend) { globe.rotation.y += dt * 0.25; grend.render(gscene, gcam); }
+}
+
+// ── data ─────────────────────────────────────────────────────────────────
+const WICONS = {
+  sun: '<circle cx="18" cy="14" r="6"/><path d="M18 2v3M18 23v3M6 14H3M33 14h-3M9.5 5.5l2 2M24.5 20.5l2 2M9.5 22.5l2-2M24.5 7.5l2-2"/>',
+  moon: '<path d="M22 4a10 10 0 1 0 8 15A9 9 0 0 1 22 4z"/>',
+  cloud: '<path d="M10 23h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 23z"/>',
+  rain: '<path d="M10 19h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 19z"/><path d="M12 22l-1 4M18 22l-1 4M24 22l-1 4"/>',
+  storm: '<path d="M10 19h17a6 6 0 0 0 0-12 8 8 0 0 0-15-1A6.5 6.5 0 0 0 10 19z"/><path d="M19 20l-3 4h4l-3 4"/>',
+  fog: '<path d="M6 10h24M3 16h28M8 22h22"/>',
+};
+$("wicon").innerHTML = WICONS.cloud;
+async function refresh() {
+  try {
+    S = await (await fetch("/status")).json();
+    setGauge("cpu", S.cpu); setGauge("ram", S.ram); setGauge("gpu", S.gpu);
+    hist.cpu.push(S.cpu || 0); hist.down.push(S.net_down || 0);
+    if (hist.cpu.length > 60) { hist.cpu.shift(); hist.down.shift(); }
+    drawChart();
+    $("down").textContent = `↓ ${fmtRate(S.net_down)}`; $("up").textContent = `↑ ${fmtRate(S.net_up)}`;
+    if (S.temp != null) { $("wtemp").textContent = `${S.temp}°C`; $("wcity").textContent = S.city || "";
+      $("wicon").innerHTML = WICONS[S.icon] || WICONS.cloud; $("weather").title = S.sky || ""; }
+    if (S.lat != null && (!place || place.lat !== S.lat)) {
+      place = { lat: S.lat, lon: S.lon };
+      if (marker) { marker.position.copy(globe.userData.toV(S.lat, S.lon, 1.01)); marker.visible = true; }
+    }
+    if (typeof S.listening === "boolean" && S.listening !== micOn) { micOn = S.listening; $("mic").classList.toggle("off", !micOn); setState(state); }
+    if (S.awake === false && ["idle", "listening", "ignored", "done"].includes(state)) setState("sleeping");
+    if (S.awake === true && state === "sleeping") setState("idle");
+    if (S.pending) { $("confirmText").textContent = `Should I ${S.pending}?`; $("confirm").classList.add("show"); }
+    else $("confirm").classList.remove("show");
+    renderTasks();
+    if (openDrawer === "health" || openDrawer === "voice" || openDrawer === "auto") renderDrawer();
+  } catch {}
+}
+function tick() {
+  const d = new Date(), h = d.getHours(), m = String(d.getMinutes()).padStart(2, "0");
+  $("time").textContent = `${((h + 11) % 12) + 1}:${m}`; $("ampm").textContent = h < 12 ? "AM" : "PM";
+  $("date").textContent = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+}
+
+// ── captions and commands ────────────────────────────────────────────────
+function addLine(kind, text, cls = "") {
+  const div = document.createElement("div"); div.className = `line ${kind} ${cls}`;
+  if (kind === "you") { const b = document.createElement("b"); b.textContent = "You: "; div.append(b, text); } else div.textContent = text;
+  $("captions").appendChild(div);
+  while ($("captions").children.length > 2) $("captions").firstChild.remove();
+  if (kind === "jarvis") chatLog.push({ me: false, text }); else chatLog.push({ me: true, text });
+  if (chatLog.length > 60) chatLog.splice(0, chatLog.length - 60);
+  const last = chatLog.length - 2; if (last >= 0 && chatLog[last].me && kind === "you" && chatLog[last].text === text) chatLog.splice(last, 1);
+  if (openDrawer === "chat") renderDrawer();
+}
+async function send(text) {
+  if (!text || !text.trim()) return;
+  try { const res = await post("/command", { text }); if (!res.ok) addLine("jarvis", "Command was not accepted.", "error"); refresh(); }
+  catch { addLine("jarvis", "Jarvis is not reachable.", "error"); }
+}
+async function toggleMic() {
+  micOn = !micOn; $("mic").classList.toggle("off", !micOn); setState(micOn ? "idle" : "muted");
+  try { await post("/listen", { enabled: micOn }); } catch {}
+  if (openDrawer === "voice") renderDrawer();
+}
+$("ask").onsubmit = (e) => { e.preventDefault(); const v = $("input").value; $("input").value = ""; send(v); };
+$("yes").onclick = () => send("yes, do it"); $("no").onclick = () => send("no");
+$("stop").onclick = () => post("/stop"); $("mic").onclick = toggleMic;
+addEventListener("keydown", (e) => { if (e.key === "Escape") { post("/stop"); if (openDrawer) toggleDrawer(openDrawer); } });
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => ($("offline").style.display = "none");
+  es.onmessage = (msg) => {
+    let ev; try { ev = JSON.parse(msg.data); } catch { return; }
+    if (ev.type === "level") { levelTarget = Math.max(levelTarget, Math.min(1, ev.value * 1.7)); return; }
+    if (ev.state) setState(ev.state);
+    if (ev.you) addLine("you", ev.you);
+    if (ev.jarvis) addLine("jarvis", ev.jarvis, ev.state === "error" ? "error" : "");
+    if (ev.state === "done" || ev.state === "error" || ev.state === "idle") refresh();
+  };
+  es.onerror = () => { $("offline").style.display = "flex"; es.close(); setTimeout(connect, 2000); };
+}
+
+// ── start ────────────────────────────────────────────────────────────────
+buildRings();
+try { initHolo(); } catch (err) { console.warn("3D figure unavailable", err); renderer = null; }
+try { initGlobe(); } catch (err) { console.warn("Globe unavailable", err); grend = null; }
+addEventListener("resize", fit); fit();
+renderTasks(); tick(); setInterval(tick, 5000);
+refresh(); setInterval(refresh, 2000);
+connect(); frame();
+const BOOT = ["Initializing neural interface…", "Loading speech recognition…", "Verifying voice signature…",
+  "Linking desktop control…", "Projecting hologram…", "All systems online."];
+BOOT.forEach((line, i) => setTimeout(() => { const p = document.createElement("p"); p.textContent = "› " + line; $("bootlines").appendChild(p); }, 250 + i * 330));
+setTimeout(() => $("boot").classList.add("done"), 250 + BOOT.length * 330 + 500);
+setTimeout(() => $("boot").remove(), 250 + BOOT.length * 330 + 2000);
+</script>
+</body>
+</html>

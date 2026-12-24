@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>J.A.R.V.I.S.</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --c: 30, 190, 255; --bg: #01050b; --panel: rgba(4, 18, 32, .5); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: #cfefff; overflow: hidden;
+    font-family: "Segoe UI", "Bahnschrift", system-ui, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .ui { position: fixed; z-index: 2; }
+  .glass { background: var(--panel); border: 1px solid rgba(var(--c), .28); border-radius: 14px;
+    backdrop-filter: blur(10px); box-shadow: 0 0 24px rgba(var(--c), .12), 0 0 30px rgba(var(--c), .06) inset; }
+  .label { font-size: 10.5px; letter-spacing: .32em; color: rgba(var(--c), .85); text-transform: uppercase; }
+
+  /* header */
+  #header { top: 14px; left: 50%; transform: translateX(-50%); text-align: center; display: flex; align-items: center; gap: 18px; }
+  #header svg { width: 150px; height: 34px; opacity: .9; }
+  #header svg path { fill: none; stroke: rgb(var(--c)); stroke-width: 1.6; filter: drop-shadow(0 0 4px rgba(var(--c), .9));
+    stroke-dasharray: 340; animation: beat 2.4s linear infinite; }
+  @keyframes beat { from { stroke-dashoffset: 340; } to { stroke-dashoffset: -340; } }
+  #title { font-family: "Bahnschrift", "Segoe UI", system-ui; font-weight: 700; font-style: italic; font-size: 40px;
+    letter-spacing: .14em; background: linear-gradient(180deg, #e9fbff 0%, rgb(var(--c)) 70%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(var(--c), .75)); line-height: 1; }
+  #subtitle { font-size: 13px; letter-spacing: .12em; color: #d9f3ff; margin-top: 6px; }
+
+  #topbar { top: 16px; right: 18px; display: flex; gap: 10px; align-items: center; }
+  #clock { font-variant-numeric: tabular-nums; letter-spacing: .2em; color: rgba(var(--c), .9); font-size: 12px; }
+  button { background: transparent; color: rgba(var(--c), .95); border: 1px solid rgba(var(--c), .4);
+    padding: 7px 12px; font: inherit; font-size: 11px; letter-spacing: .12em; border-radius: 10px;
+    cursor: pointer; transition: background .15s, transform .05s, box-shadow .15s; }
+  button:hover { background: rgba(var(--c), .14); box-shadow: 0 0 12px rgba(var(--c), .35); }
+  button:active { transform: scale(.97); }
+  #stop { border-color: rgba(255, 90, 120, .6); color: #ff9db0; letter-spacing: .3em; }
+
+  /* side panels */
+  #left { top: 110px; left: 18px; width: 240px; padding: 16px; }
+  .stat { margin-top: 14px; }
+  .stat .row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; color: #9fc6d9; }
+  .stat .row b { color: #e8f8ff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar { height: 5px; border-radius: 4px; background: rgba(var(--c), .12); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(var(--c), .5), rgb(var(--c)));
+    box-shadow: 0 0 10px rgba(var(--c), .8); transition: width .8s ease; }
+  #date { margin-top: 16px; font-size: 12px; color: #9fc6d9; }
+  #control, #chips { margin-top: 8px; font-size: 11.5px; color: #9fc6d9; line-height: 1.6; }
+  #activity { margin-top: 16px; }
+  #log { list-style: none; margin-top: 8px; display: flex; flex-direction: column; gap: 7px; max-height: 210px; overflow: hidden; }
+  #log li { font-size: 11.5px; color: #a9cfe0; display: flex; gap: 8px; line-height: 1.3; }
+  #log li span { color: rgba(var(--c), .75); font-variant-numeric: tabular-nums; flex: none; }
+  #log li.error { color: #ffadad; }
+
+  #right { top: 110px; right: 18px; width: 250px; padding: 16px; }
+  #quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  #quick button { text-align: left; padding: 9px 10px; font-size: 11.5px; letter-spacing: .04em; }
+
+  /* bottom: captions, confirm, mic, waveform, input */
+  #bottom { left: 50%; transform: translateX(-50%); bottom: 14px; width: min(680px, calc(100% - 36px));
+    display: flex; flex-direction: column; align-items: center; }
+  #captions { width: 100%; display: flex; flex-direction: column; gap: 5px; padding: 0 8px 8px; min-height: 58px;
+    justify-content: flex-end; font-size: 14px; line-height: 1.35; text-shadow: 0 1px 6px #000; }
+  .line { opacity: 0; transform: translateY(6px); animation: in .35s forwards; }
+  .you { color: #9cc0d4; } .you b { color: #e6f6ff; font-weight: 600; }
+  .jarvis { color: #e4f8ff; border-left: 2px solid rgba(var(--c), .9); padding-left: 10px; }
+  .jarvis.error { color: #ffb3b3; border-left-color: #ff5a5a; }
+  @keyframes in { to { opacity: 1; transform: none; } }
+  #confirm { display: none; width: 100%; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
+    border-color: rgba(255, 196, 60, .55); }
+  #confirm.show { display: flex; }
+  #confirm p { flex: 1; font-size: 13px; color: #ffe2a8; }
+  #yes { border-color: rgba(0, 255, 160, .55); color: #9dffd6; }
+  #no { border-color: rgba(255, 110, 110, .55); color: #ffb0b0; }
+
+  #mic { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; margin-bottom: -38px;
+    position: relative; z-index: 3; background: radial-gradient(circle, rgba(var(--c), .35), rgba(2, 10, 20, .95) 70%);
+    border: 2px solid rgba(var(--c), .9); box-shadow: 0 0 26px rgba(var(--c), .8), 0 0 60px rgba(var(--c), .35) inset; padding: 0; }
+  #mic svg { width: 34px; height: 34px; stroke: #eafcff; fill: none; stroke-width: 1.8; filter: drop-shadow(0 0 6px rgba(var(--c), 1)); }
+  #mic.off { border-color: rgba(255, 80, 100, .9); box-shadow: 0 0 22px rgba(255, 80, 100, .7); }
+  #mic.off svg { stroke: #ffc2cc; }
+  #mic .slash { display: none; } #mic.off .slash { display: block; }
+  #mic::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; border: 1px solid rgba(var(--c), .5);
+    animation: ripple 2.2s ease-out infinite; }
+  #mic.off::after { display: none; }
+  @keyframes ripple { from { transform: scale(.85); opacity: .9; } to { transform: scale(1.45); opacity: 0; } }
+  #wavebox { width: 100%; padding: 42px 16px 10px; text-align: center; border-radius: 16px; }
+  #wave { width: 100%; height: 46px; display: block; }
+  #status { font-size: 14px; letter-spacing: .06em; color: #e4f8ff; margin-top: 4px; }
+  #ask { width: 100%; display: flex; gap: 8px; padding: 6px; margin-top: 8px; }
+  #ask input { flex: 1; background: transparent; border: none; outline: none; color: #e8f8ff;
+    font: inherit; font-size: 13.5px; padding: 6px 8px; }
+  #ask input::placeholder { color: rgba(160, 200, 220, .5); }
+
+  #offline { position: fixed; inset: 0; display: none; z-index: 5; align-items: center; justify-content: center;
+    background: rgba(2, 6, 12, .85); color: #ff9b9b; letter-spacing: .35em; font-size: 12px; }
+  #nogl { position: fixed; top: 40%; left: 0; right: 0; text-align: center; color: #7fa6b8; font-size: 12px; display: none; z-index: 1; }
+  #boot { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; justify-content: center;
+    align-items: center; gap: 8px; background: radial-gradient(circle, rgba(1,5,11,.25), rgba(1,5,11,.96));
+    pointer-events: none; transition: opacity 1.2s ease; font-family: Consolas, "Cascadia Mono", monospace; }
+  #boot.done { opacity: 0; }
+  #boot h1 { font-family: "Bahnschrift", system-ui; font-style: italic; letter-spacing: .5em; font-size: 30px;
+    color: rgb(var(--c)); text-shadow: 0 0 24px rgba(var(--c), .9); margin-bottom: 14px; }
+  #boot p { font-size: 12px; letter-spacing: .12em; color: rgba(var(--c), .85); opacity: 0; animation: in .3s forwards; }
+  #boot .scan { position: absolute; left: 0; right: 0; height: 2px; background: rgba(var(--c), .6);
+    box-shadow: 0 0 18px rgba(var(--c), .9); animation: scan 2.2s ease-in-out infinite; }
+  @keyframes scan { 0% { top: 8%; } 50% { top: 92%; } 100% { top: 8%; } }
+
+  @media (max-width: 1000px) { #left, #right { display: none; } #header svg { display: none; } }
+  @media (max-height: 640px) { #captions { display: none; } }
+</style>
+<script type="importmap">
+  { "imports": { "three": "/assets/three.module.min.js", "three/addons/": "/assets/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="nogl">3D view unavailable on this graphics driver. Controls still work.</div>
+
+<div id="header" class="ui">
+  <svg viewBox="0 0 150 34"><path d="M0 17 H52 L58 8 L64 27 L70 3 L76 31 L82 17 H150"/></svg>
+  <div><div id="title">J.A.R.V.I.S.</div><div id="subtitle">Your Personal AI Assistant</div></div>
+  <svg viewBox="0 0 150 34" style="transform: scaleX(-1)"><path d="M0 17 H52 L58 8 L64 27 L70 3 L76 31 L82 17 H150"/></svg>
+</div>
+<div id="topbar" class="ui"><span id="clock">--:--</span><button id="stop" title="Stop speaking and cancel (Esc)">■ STOP</button></div>
+
+<div id="left" class="ui glass">
+  <div class="label">System</div>
+  <div class="stat"><div class="row">CPU <b id="cpuv">–</b></div><div class="bar"><i id="cpub"></i></div></div>
+  <div class="stat"><div class="row">Memory <b id="ramv">–</b></div><div class="bar"><i id="ramb"></i></div></div>
+  <div class="stat"><div class="row">Battery <b id="batv">–</b></div><div class="bar"><i id="batb"></i></div></div>
+  <div id="date"></div>
+  <div id="control"></div>
+  <div id="chips"></div>
+  <div id="activity"><div class="label">Activity</div><ul id="log"></ul></div>
+</div>
+
+<div id="right" class="ui glass">
+  <div class="label">Quick actions</div>
+  <div id="quick"></div>
+</div>
+
+<div id="bottom" class="ui">
+  <div id="captions"></div>
+  <div id="confirm" class="glass"><p id="confirmText">Waiting for your answer</p>
+    <button id="yes">YES, DO IT</button><button id="no">NO</button></div>
+  <button id="mic" title="Turn the microphone on/off">
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>
+      <path class="slash" d="M4 4l16 16" stroke="#ff7a8e"/></svg>
+  </button>
+  <div id="wavebox" class="glass"><canvas id="wave"></canvas><div id="status">Online</div></div>
+  <form id="ask" class="glass" autocomplete="off">
+    <input id="input" placeholder="Type a command or ask anything…" maxlength="500">
+    <button type="submit">SEND</button>
+  </form>
+</div>
+<div id="offline">CONNECTION LOST — RECONNECTING</div>
+<div id="boot"><div class="scan"></div><h1>J.A.R.V.I.S.</h1><div id="bootlines"></div></div>
+
+<script type="module">
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const wave = document.getElementById("wave");
+const wctx = wave.getContext("2d");
+
+// ── state ────────────────────────────────────────────────────────────────
+const COLORS = {
+  idle: 0x1ebeff, listening: 0x22a8ff, heard: 0x7fdcff, thinking: 0xffb02e,
+  speaking: 0x2cf2ff, done: 0x2effb4, error: 0xff4f5e, stopped: 0xff3cc8, ignored: 0x4f7a8c, muted: 0x6b7f8c,
+};
+const LABELS = { idle: "Online", listening: "Listening…", heard: "Processing…", thinking: "Thinking…",
+  speaking: "Speaking…", done: "Done", error: "Something went wrong", stopped: "Stopped", ignored: "Standing by", muted: "Microphone off" };
+let state = "idle";
+const color = new THREE.Color(COLORS.idle);
+const targetColor = new THREE.Color(COLORS.idle);
+let level = 0, levelTarget = 0, speak = 0;
+let micOn = true;
+
+function setState(s) {
+  if (!(s in COLORS)) return;
+  if (!micOn && (s === "listening" || s === "idle")) s = "muted";
+  state = s;
+  targetColor.setHex(COLORS[s]);
+  document.getElementById("status").textContent = LABELS[s] || s;
+}
+
+// ── 3D scene ─────────────────────────────────────────────────────────────
+const canvas = document.getElementById("scene");
+const tinted = [];  // materials that follow the state colour
+let renderer, composer, scene, camera, bust, bustMat, eyes = [], contours = [], rings = [], podium = [], beam, dust, grid, core;
+const uniforms = { uTime: { value: 0 }, uLevel: { value: 0 }, uColor: { value: color }, uIntro: { value: 0 } };
+
+// Points on an original stylised humanoid bust (head, neck, shoulders, chest),
+// generated procedurally so no 3D model files are needed.
+function buildBust() {
+  const pts = [];
+  const push = (x, y, z) => pts.push(x, y, z);
+  const fib = (n, fn) => { for (let i = 0; i < n; i++) { const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y),
+    th = Math.PI * (3 - Math.sqrt(5)) * i; fn(Math.cos(th) * r, y, Math.sin(th) * r); } };
+  // head: egg shape, narrower jaw, flatter back
+  fib(5200, (x, y, z) => {
+    const jaw = y < 0 ? 0.78 + 0.22 * (1 + y) : 1.0;
+    const back = z < 0 ? 0.92 : 1.0;
+    push(x * 0.46 * jaw, 1.62 + y * 0.6, z * 0.52 * back * jaw);
+  });
+  // neck
+  for (let i = 0; i < 900; i++) {
+    const a = Math.random() * Math.PI * 2, y = 0.78 + Math.random() * 0.42;
+    const r = 0.2 + (1.2 - y) * 0.06;
+    push(Math.cos(a) * r, y, Math.sin(a) * r * 0.9);
+  }
+  // shoulders + chest: superellipse cross-sections
+  for (let i = 0; i < 9000; i++) {
+    const y = -0.95 + Math.random() * 1.75;              // -0.95 .. 0.8
+    const t = (y + 0.95) / 1.75;                          // 0 bottom .. 1 top
+    let w = 0.6 + 0.36 * Math.sin(Math.min(1, t * 1.2) * Math.PI * 0.5); // widest near shoulders
+    if (y > 0.45) w *= Math.sqrt(Math.max(0.05, 1 - Math.pow((y - 0.45) / 0.4, 2)));  // rounded shoulders
+    const d = 0.36 + 0.08 * t;
+    const a = Math.random() * Math.PI * 2;
+    const c = Math.cos(a), s = Math.sin(a);
+    const px = Math.sign(c) * Math.pow(Math.abs(c), 0.8) * w;
+    const pz = Math.sign(s) * Math.pow(Math.abs(s), 0.8) * d;
+    push(px, y, pz);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const seed = new Float32Array(pts.length / 3).map(() => Math.random());
+  g.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+  return g;
+}
+
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x01050b, 0.045);
+  camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  camera.position.set(0, 0.45, 7.6);
+
+  // holographic bust (points with scan lines and flicker)
+  bustMat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      uniform float uTime; uniform float uLevel; uniform float uIntro;
+      attribute float seed; varying float vA; varying float vY;
+      void main() {
+        vec3 p = position;
+        float breathe = sin(uTime * 1.3) * 0.006;
+        p *= 1.0 + breathe + uLevel * 0.015 * sin(seed * 40.0 + uTime * 12.0);
+        // materialise from the bottom up during boot
+        float revealY = uIntro * 3.6 - 1.3;
+        float shown = 1.0 - smoothstep(revealY - 0.15, revealY, p.y);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = (1.1 + seed * 1.4) * (6.4 / -mv.z);
+        float bottomFade = smoothstep(-1.0, -0.35, p.y);
+        vA = bottomFade * shown * (0.5 + 0.5 * seed);
+        vY = p.y;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uTime; varying float vA; varying float vY;
+      void main() {
+        vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
+        float scan = 0.65 + 0.35 * sin(vY * 70.0 - uTime * 5.0);
+        float sweep = smoothstep(0.08, 0.0, abs(fract(uTime * 0.18) * 3.4 - 1.1 - vY)) * 1.6;
+        gl_FragColor = vec4(uColor * (0.6 + sweep), vA * scan * 0.5);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  bust = new THREE.Points(buildBust(), bustMat);
+  scene.add(bust);
+
+  // contour lines around the head and body (hologram "slices")
+  const contourMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+  tinted.push(contourMat);
+  const slice = (y, rx, rz) => {
+    const pts = []; for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * rx, y, Math.sin(a) * rz)); }
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), contourMat); bust.add(l); contours.push(l);
+  };
+  for (let y = -0.5; y <= 0.4; y += 0.18) slice(y, 0.62 + 0.34 * Math.sin(Math.min(1, (y + 0.95) / 1.75 * 1.2) * Math.PI * 0.5), 0.42);
+  for (let y = 1.2; y <= 2.1; y += 0.15) { const k = Math.sqrt(Math.max(0, 1 - ((y - 1.62) / 0.6) ** 2)); slice(y, 0.46 * k, 0.52 * k); }
+
+  // eyes: two soft round lights
+  for (const x of [-0.16, 0.16]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.045, 20, 20), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    e.position.set(x, 1.66, 0.47); e.scale.set(1.5, 0.75, 0.6);
+    bust.add(e); eyes.push(e);
+  }
+
+  // energy core floating above the podium
+  core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 2), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.9 }));
+  core.position.set(0, -1.32, 0); tinted.push(core.material); scene.add(core);
+
+  // halo rings behind the figure
+  const haloMat = (o) => { const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }); tinted.push(m); return m; };
+  [[1.55, 0.03, 0.85, 0, Math.PI * 2], [1.75, 0.012, 0.5, 0.3, Math.PI * 1.4], [1.95, 0.05, 0.55, 2.2, Math.PI * 0.55],
+   [1.95, 0.05, 0.55, 5.0, Math.PI * 0.4], [2.15, 0.01, 0.35, 0.0, Math.PI * 2], [2.35, 0.025, 0.3, 1.0, Math.PI * 0.9]]
+    .forEach(([r, w, o, start, len], i) => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(r, r + w, 160, 1, start, len), haloMat(o));
+      m.position.set(0, 1.0, -0.7); m.userData.speed = (i % 2 ? -1 : 1) * (0.05 + i * 0.03);
+      rings.push(m); scene.add(m);
+    });
+  // tick marks on the halo
+  const ticks = []; for (let i = 0; i < 120; i++) { const a = (i / 120) * Math.PI * 2, r1 = 2.55, r2 = r1 + (i % 10 === 0 ? 0.12 : 0.05);
+    ticks.push(new THREE.Vector3(Math.cos(a) * r1, Math.sin(a) * r1, 0), new THREE.Vector3(Math.cos(a) * r2, Math.sin(a) * r2, 0)); }
+  const tickMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending });
+  tinted.push(tickMat);
+  const tickLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), tickMat);
+  tickLines.position.set(0, 1.0, -0.72); tickLines.userData.speed = 0.02; rings.push(tickLines); scene.add(tickLines);
+
+  // podium: glowing concentric discs
+  [[1.15, 1.22, 0.9], [1.4, 1.43, 0.6], [1.62, 1.7, 0.45], [1.95, 1.97, 0.3], [0.5, 1.12, 0.07]].forEach(([a, b, o], i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 128), haloMat(o));
+    m.rotation.x = -Math.PI / 2; m.position.y = -1.55 - i * 0.02; podium.push(m); scene.add(m);
+  });
+  const dashGeo = new THREE.RingGeometry(1.28, 1.34, 64, 1);
+  const dashed = new THREE.Mesh(dashGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, wireframe: true }));
+  tinted.push(dashed.material); dashed.rotation.x = -Math.PI / 2; dashed.position.y = -1.54; podium.push(dashed); scene.add(dashed);
+
+  // light beam from the podium
+  beam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.2, 3.4, 64, 1, true),
+    new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uLevel; varying float vY;
+        void main(){ gl_FragColor = vec4(uColor, pow(1.0 - vY, 2.6) * (0.045 + uLevel * 0.05)); }` }));
+  beam.position.y = 0.15; scene.add(beam);
+
+  // particles drifting upwards
+  const N = 1400, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 0.4 + Math.random() * 4.2;
+    pos.set([Math.cos(a) * r, -1.6 + Math.random() * 4.6, Math.sin(a) * r - 0.6], i * 3); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  dust = new THREE.Points(dg, new THREE.PointsMaterial({ color, size: 0.022, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  tinted.push(dust.material); scene.add(dust);
+
+  // floor grid
+  grid = new THREE.PolarGridHelper(9, 32, 14, 128, 0x0a6a8a, 0x0a4a66);
+  grid.position.y = -1.62; grid.material.transparent = true; grid.material.opacity = 0.22; scene.add(grid);
+
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.4, 0.2));
+  composer.addPass(new OutputPass());
+} catch (err) {
+  console.warn("WebGL unavailable", err);
+  renderer = null;
+  document.getElementById("nogl").style.display = "block";
+}
+
+function resize() {
+  if (!renderer) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  camera.aspect = w / h;
+  // keep the whole figure in view on narrow windows
+  camera.position.z = w / h < 1.2 ? 8.8 : 7.6;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener("resize", resize);
+resize();
+
+let mx = 0, my = 0;
+window.addEventListener("pointermove", (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; });
+
+const clock = new THREE.Clock();
+let lastT = 0, intro = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  const dt = Math.min(0.1, t - lastT); lastT = t;
+  color.lerp(targetColor, 1 - Math.pow(0.02, dt));
+  document.documentElement.style.setProperty("--c", `${(color.r * 255) | 0}, ${(color.g * 255) | 0}, ${(color.b * 255) | 0}`);
+  level += (levelTarget - level) * 0.25; levelTarget *= 0.9;
+  speak = state === "speaking" ? 0.35 + 0.4 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.4)) : speak * 0.88;
+  const energy = state === "listening" ? level : state === "speaking" ? speak : state === "thinking" ? 0.35 : 0.05;
+  drawWave(t, energy);
+  if (!renderer) return;
+  for (const m of tinted) m.color.copy(color);
+  intro = Math.min(1, intro + dt * 0.4);
+  uniforms.uTime.value = t; uniforms.uLevel.value = energy; uniforms.uIntro.value = intro;
+  bust.rotation.y = Math.sin(t * 0.35) * 0.22 + mx * 0.3;
+  bust.rotation.x = (state === "speaking" ? Math.sin(t * 7) * 0.012 : 0) + my * 0.08;
+  const eyeGlow = state === "speaking" ? 1.2 + speak : state === "thinking" ? 1 + 0.4 * Math.sin(t * 6) : 1;
+  eyes.forEach((e) => { e.scale.set(1.5 * eyeGlow, 0.75 * eyeGlow, 0.6); });
+  contours.forEach((c, i) => { c.material.opacity = 0.18 + energy * 0.5 * (0.5 + 0.5 * Math.sin(t * 4 + i)); });
+  const spin = state === "thinking" ? 3 : 1;
+  rings.forEach((r) => (r.rotation.z += r.userData.speed * dt * spin));
+  podium.forEach((p, i) => (p.rotation.z += (i % 2 ? -1 : 1) * dt * 0.15 * spin));
+  core.rotation.y += dt * 1.5 * spin; core.rotation.x += dt * 0.7;
+  core.scale.setScalar(1 + energy * 0.8);
+  const arr = dust.geometry.attributes.position.array;
+  for (let i = 1; i < arr.length; i += 3) { arr[i] += dt * (0.08 + energy * 0.5); if (arr[i] > 3) arr[i] = -1.6; }
+  dust.geometry.attributes.position.needsUpdate = true;
+  grid.rotation.y -= dt * 0.03;
+  camera.position.x += (mx * 0.9 - camera.position.x) * 0.03;
+  camera.position.y += (0.45 - my * 0.5 - camera.position.y) * 0.03;
+  camera.lookAt(0, 0.3, 0);
+  composer.render();
+}
+animate();
+
+// ── waveform ─────────────────────────────────────────────────────────────
+function drawWave(t, energy) {
+  const W = wave.clientWidth, H = wave.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (wave.width !== W * dpr) { wave.width = W * dpr; wave.height = H * dpr; }
+  wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  wctx.clearRect(0, 0, W, H);
+  const bars = Math.floor(W / 5), mid = H / 2, gap = 90;
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue("--c");
+  for (let i = 0; i < bars; i++) {
+    const x = i * 5 + 2;
+    if (Math.abs(x - W / 2) < gap / 2) continue;                 // leave room for the mic button
+    const d = Math.abs(x - W / 2) / (W / 2);
+    const env = Math.exp(-Math.pow((d - 0.32) / 0.22, 2));        // bars peak either side of the mic
+    const noise = 0.5 + 0.5 * Math.sin(i * 1.7 + t * 11) * Math.sin(i * 0.6 - t * 7);
+    const h = Math.max(1.5, (0.05 + energy * 1.1) * env * noise * H * 0.95);
+    wctx.fillStyle = `rgba(${rgb}, ${0.35 + env * 0.65})`;
+    wctx.shadowColor = `rgba(${rgb}, 0.9)`; wctx.shadowBlur = 6;
+    wctx.fillRect(x, mid - h / 2, 2, h);
+  }
+}
+
+// ── UI ───────────────────────────────────────────────────────────────────
+const $ = (id) => document.getElementById(id);
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Jarvis": "1" },
+  body: JSON.stringify(body || {}) });
+
+const QUICK = [
+  ["▶ YouTube", "open youtube"], ["⌨ VS Code", "open vs code"], ["♫ Spotify", "open spotify and play music"],
+  ["⬇ Downloads", "open downloads"], ["◱ Screenshot", "take a screenshot"], ["▭ Desktop", "show desktop"],
+  ["🔉 Volume −", "volume down"], ["🔊 Volume +", "volume up"], ["🔇 Mute", "mute"], ["☀ Bright +", "brightness up"],
+  ["⚙ Settings", "open settings"], ["🔒 Lock PC", "lock my computer"],
+];
+for (const [label, cmd] of QUICK) {
+  const b = document.createElement("button");
+  b.textContent = label; b.title = `"${cmd}"`; b.onclick = () => send(cmd);
+  $("quick").appendChild(b);
+}
+
+function addLine(kind, text, cls = "") {
+  const div = document.createElement("div");
+  div.className = `line ${kind} ${cls}`;
+  if (kind === "you") { const b = document.createElement("b"); b.textContent = "You: "; div.append(b, text); }
+  else div.textContent = text;
+  $("captions").appendChild(div);
+  while ($("captions").children.length > 3) $("captions").firstChild.remove();
+}
+
+async function send(text) {
+  if (!text.trim()) return;
+  try {
+    const res = await post("/command", { text });
+    if (!res.ok) addLine("jarvis", "Command was not accepted.", "error");
+    refresh();
+  } catch { addLine("jarvis", "Jarvis is not reachable.", "error"); }
+}
+$("ask").onsubmit = (e) => { e.preventDefault(); const v = $("input").value; $("input").value = ""; send(v); };
+$("yes").onclick = () => send("yes, do it");
+$("no").onclick = () => send("no");
+$("stop").onclick = () => post("/stop");
+$("mic").onclick = async () => {
+  micOn = !micOn;
+  $("mic").classList.toggle("off", !micOn);
+  setState(micOn ? "idle" : "muted");
+  try { await post("/listen", { enabled: micOn }); } catch {}
+};
+window.addEventListener("keydown", (e) => { if (e.key === "Escape") post("/stop"); });
+
+function bar(id, value, text) { $(id + "b").style.width = Math.max(0, Math.min(100, value)) + "%"; $(id + "v").textContent = text; }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+async function refresh() {
+  try {
+    const s = await (await fetch("/status")).json();
+    if (s.cpu != null) bar("cpu", s.cpu, `${Math.round(s.cpu)}%`);
+    if (s.ram != null) bar("ram", s.ram, `${Math.round(s.ram)}%`);
+    if (s.battery != null) bar("bat", s.battery, `${Math.round(s.battery)}%${s.plugged ? " ⚡" : ""}`); else bar("bat", 0, "n/a");
+    $("control").innerHTML = s.paused ? '<span style="color:#ff8b8b">● Desktop control PAUSED — say “resume”</span>'
+                                      : '<span style="color:#7dffc4">● Desktop control active</span>';
+    $("chips").innerHTML = [s.user && `User: <b>${esc(s.user)}</b>`, s.model && `Model: <b>${esc(s.model)}</b>`,
+      `Voice lock: <b style="color:${s.voice_lock ? "#7dffc4" : "#ff8b8b"}">${s.voice_lock ? "ON" : "OFF"}</b>`].filter(Boolean).join("<br>");
+    if (typeof s.listening === "boolean" && s.listening !== micOn) { micOn = s.listening; $("mic").classList.toggle("off", !micOn); setState(state); }
+    if (s.pending) { $("confirmText").textContent = `Should I ${s.pending}?`; $("confirm").classList.add("show"); }
+    else $("confirm").classList.remove("show");
+    $("log").innerHTML = "";
+    for (const r of (s.recent || []).slice(0, 7)) {
+      const li = document.createElement("li"); if (r.kind === "error") li.className = "error";
+      const t = document.createElement("span"); t.textContent = r.time; li.append(t, r.text); $("log").appendChild(li);
+    }
+  } catch {}
+}
+setInterval(refresh, 2000); refresh();
+
+function tick() {
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+setInterval(tick, 5000); tick();
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onopen = () => ($("offline").style.display = "none");
+  es.onmessage = (msg) => {
+    let ev; try { ev = JSON.parse(msg.data); } catch { return; }
+    if (ev.type === "level") { levelTarget = Math.max(levelTarget, Math.min(1, ev.value * 1.7)); return; }
+    if (ev.state) setState(ev.state);
+    if (ev.you) addLine("you", ev.you);
+    if (ev.jarvis) addLine("jarvis", ev.jarvis, ev.state === "error" ? "error" : "");
+    if (ev.state === "done" || ev.state === "error" || ev.state === "idle") refresh();
+  };
+  es.onerror = () => { $("offline").style.display = "flex"; es.close(); setTimeout(connect, 2000); };
+}
+connect();
+
+// boot sequence
+const BOOT = ["Initializing neural interface…", "Loading speech recognition…", "Verifying voice signature…",
+  "Linking desktop control…", "Projecting hologram…", "All systems online."];
+BOOT.forEach((line, i) => setTimeout(() => {
+  const p = document.createElement("p"); p.textContent = "› " + line; $("bootlines").appendChild(p);
+}, 250 + i * 330));
+setTimeout(() => $("boot").classList.add("done"), 250 + BOOT.length * 330 + 500);
+setTimeout(() => $("boot").remove(), 250 + BOOT.length * 330 + 2000);
+</script>
+</body>
+</html>
