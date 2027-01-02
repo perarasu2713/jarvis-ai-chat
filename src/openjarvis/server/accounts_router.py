@@ -239,24 +239,36 @@ def _public_url(request: Request) -> str:
 @router.post("/forgot")
 async def forgot(body: ForgotBody, request: Request):
     email = body.email.strip().lower()
-    if _limited(f"forgot:{_client(request)}", 6, 3600) or _limited(f"forgot:{email}", 3, 3600):
-        raise HTTPException(status_code=429, detail="Too many reset requests. Try again in an hour.")
+    # a whole home, office or college can share one internet address, so the
+    # per-address limit is roomy; the per-email one protects each inbox
+    if _limited(f"forgot:{_client(request)}", 30, 3600):
+        raise HTTPException(status_code=429, detail="Too many reset requests from this network. Try again in an hour.")
     method = mail_method()
     if method == "none":
         raise HTTPException(
             status_code=503,
             detail="Password reset by email isn't set up on this Jarvis yet. Ask the owner of this Jarvis to reset your password.",
         )
-    row = get_accounts().by_email(email)
-    if row:
-        token = get_accounts().new_reset(row["id"])
-        link = f"{_public_url(request)}/reset-password?token={token}"
-        try:
-            await asyncio.to_thread(send_reset_mail, row["email"], row["name"], link)
-        except Exception as exc:
-            logger.warning("Reset email failed: %s", exc)
-            raise HTTPException(status_code=502, detail="Couldn't send the email just now. Please try again in a minute.") from None
-    # same answer whether or not the account exists (no account discovery)
+    row = await asyncio.to_thread(get_accounts().by_email, email)
+    if not row:
+        # Say so: a silent "check your email" leaves people waiting for a mail
+        # that never comes. The sign-up page already tells whether an email is
+        # taken, so this gives nothing new away.
+        logger.info("Password reset asked for an email with no account")
+        raise HTTPException(
+            status_code=404,
+            detail="There's no account with this email here. Check the spelling, or sign up first.",
+        )
+    if _limited(f"forgot:{email}", 5, 3600):
+        raise HTTPException(status_code=429, detail="We've already sent several links to this email. Check your inbox and spam, or try again in an hour.")
+    token = get_accounts().new_reset(row["id"])
+    link = f"{_public_url(request)}/reset-password?token={token}"
+    try:
+        await asyncio.to_thread(send_reset_mail, row["email"], row["name"], link)
+    except Exception as exc:
+        logger.warning("Reset email failed for account %s: %s", row["id"], exc)
+        raise HTTPException(status_code=502, detail="Couldn't send the email just now. Please try again in a minute.") from None
+    logger.info("Password reset email sent for account %s (%s)", row["id"], method)
     return {"ok": True, "method": method}
 
 

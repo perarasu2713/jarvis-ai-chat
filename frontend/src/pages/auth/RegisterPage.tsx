@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { passwordChecks, register, useAuth } from '../../lib/auth';
 import {
   Alert,
@@ -15,10 +15,11 @@ import { useGoogleSignIn } from './useGoogle';
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const setNotice = useAuth((s) => s.setNotice);
   const firstAccount = useAuth((s) => s.config && !s.config.has_users);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState((location.state as { email?: string } | null)?.email || '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');

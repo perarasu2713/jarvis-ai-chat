@@ -623,3 +623,9 @@ disk folder 5/5, big/right folder 9/9, voice 13/13.
 - The owner's email can only be used through Continue with Google on a cloud host.
 - NVIDIA models picked directly in the page are sent to NVIDIA.
 - Password-reset mail can go through a Gmail relay (`deploy/render/gmail-relay.gs`) where email ports are blocked.
+
+## v24: password reset for everyone
+
+- **Forgot password** now says when an email has no account on that Jarvis and offers sign-up with the email filled in. Before, it always said "check your email", even when nothing was sent.
+- The reset limit is 30 requests an hour per network (was 6) and 5 per email, so several people on one Wi-Fi can each reset.
+- Tested in a browser on the cloud build: 8 accounts with 8 emails behind one address, each link opened on a different device.

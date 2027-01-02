@@ -234,8 +234,9 @@ def test_reset_by_gmail_full_flow(env, monkeypatch):
     signup(c)
     old = client(env)
     signin(old)  # a session that the reset must end
-    assert c.post("/v1/auth/forgot", json={"email": "nobody@example.com"}).json()["ok"] is True
-    assert sent == []  # no mail for unknown emails, same answer though
+    nobody = c.post("/v1/auth/forgot", json={"email": "nobody@example.com"})
+    assert nobody.status_code == 404 and "no account with this email" in nobody.json()["detail"]
+    assert sent == []  # and nothing is sent to an email without an account
     r = c.post("/v1/auth/forgot", json={"email": "Mahi@Example.com"})
     assert r.json() == {"ok": True, "method": "gmail"}
     assert sent[0] == ("connect", "smtp.gmail.com", 465)
@@ -255,6 +256,21 @@ def test_reset_by_gmail_full_flow(env, monkeypatch):
     assert again.status_code == 400 and "expired or was already used" in again.json()["detail"]
     assert signin(c).status_code == 401
     assert signin(c, pw="Newpass2027").status_code == 200
+
+
+def test_many_people_on_one_network_can_each_reset(env, monkeypatch):
+    sent = []
+    monkeypatch.setattr(R, "send_reset_mail", lambda to, name, link: sent.append(to) or "gmail")
+    monkeypatch.setenv("GMAIL_ADDRESS", "jarvis.owner@gmail.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "y")
+    people = [f"person{i}@example.com" for i in range(9)]
+    for i, email in enumerate(people):
+        A.get_accounts().register(f"Person {i}", email, "Jarvis2026")
+    for email in people:  # 9 different people behind one address
+        assert client(env).post("/v1/auth/forgot", json={"email": email}).status_code == 200
+    assert sent == people  # each link goes to its own inbox
+    codes = [client(env).post("/v1/auth/forgot", json={"email": people[0]}).status_code for _ in range(5)]
+    assert codes == [200] * 4 + [429]  # one inbox still can't be flooded
 
 
 def test_reset_link_ignores_a_forged_host(env, monkeypatch):
