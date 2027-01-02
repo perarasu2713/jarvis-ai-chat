@@ -27,13 +27,17 @@ from openjarvis.server.accounts import (
     current_user,
     get_accounts,
     mail_method,
+    send_reset_code,
     send_reset_mail,
+    sends_codes,
     service_token,
     settings,
     verify_google,
 )
 
 logger = logging.getLogger("openjarvis.server.accounts")
+# shows in the host's log page (Render > Logs) next to the request lines
+server_log = logging.getLogger("uvicorn.error")
 
 router = APIRouter(prefix="/v1/auth", tags=["accounts"])
 data_router = APIRouter(prefix="/v1/me", tags=["accounts"])
@@ -122,6 +126,13 @@ class ForgotBody(BaseModel):
 
 class ResetBody(BaseModel):
     token: str
+    password: str
+    confirm: str
+
+
+class ResetCodeBody(BaseModel):
+    email: str
+    code: str
     password: str
     confirm: str
 
@@ -254,22 +265,44 @@ async def forgot(body: ForgotBody, request: Request):
         # Say so: a silent "check your email" leaves people waiting for a mail
         # that never comes. The sign-up page already tells whether an email is
         # taken, so this gives nothing new away.
-        logger.info("Password reset asked for an email with no account")
+        server_log.info("Password reset: no account with that email, nothing sent")
         raise HTTPException(
             status_code=404,
             detail="There's no account with this email here. Check the spelling, or sign up first.",
         )
     if _limited(f"forgot:{email}", 5, 3600):
         raise HTTPException(status_code=429, detail="We've already sent several links to this email. Check your inbox and spam, or try again in an hour.")
-    token = get_accounts().new_reset(row["id"])
-    link = f"{_public_url(request)}/reset-password?token={token}"
+    by_code = sends_codes(method)
     try:
-        await asyncio.to_thread(send_reset_mail, row["email"], row["name"], link)
+        if by_code:
+            code = get_accounts().new_reset_code(row["id"])
+            await asyncio.to_thread(send_reset_code, row["email"], row["name"], code)
+        else:
+            link = f"{_public_url(request)}/reset-password?token={get_accounts().new_reset(row['id'])}"
+            await asyncio.to_thread(send_reset_mail, row["email"], row["name"], link)
     except Exception as exc:
-        logger.warning("Reset email failed for account %s: %s", row["id"], exc)
+        server_log.warning("Password reset: email for account %s was NOT sent: %s", row["id"], exc)
         raise HTTPException(status_code=502, detail="Couldn't send the email just now. Please try again in a minute.") from None
-    logger.info("Password reset email sent for account %s (%s)", row["id"], method)
-    return {"ok": True, "method": method}
+    server_log.info("Password reset: email for account %s accepted by %s", row["id"], method)
+    return {"ok": True, "method": method, "code": by_code}
+
+
+@router.post("/reset-code")
+async def reset_by_code(body: ResetCodeBody, request: Request):
+    email = body.email.strip().lower()
+    if body.password != body.confirm:
+        raise HTTPException(status_code=400, detail="The two passwords don't match.")
+    problem = acc_mod.password_problem(body.password)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    # ten guesses an hour per email at a million possible codes
+    if _limited(f"reset-code:{email}", 10, 3600) or _limited(f"reset-code:{_client(request)}", 60, 3600):
+        raise HTTPException(status_code=429, detail="Too many attempts. Try again in an hour.")
+    try:
+        user = await asyncio.to_thread(get_accounts().use_reset_code, email, body.code, body.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {"ok": True, "email": user.email}
 
 
 @router.get("/reset/check")
@@ -320,7 +353,7 @@ async def put_data(key: str, body: DataBody, request: Request):
 # ── the gate ────────────────────────────────────────────────────────────
 
 _OPEN_AUTH = {"/v1/auth/config", "/v1/auth/register", "/v1/auth/login", "/v1/auth/google",
-              "/v1/auth/logout", "/v1/auth/forgot", "/v1/auth/reset", "/v1/auth/reset/check"}
+              "/v1/auth/logout", "/v1/auth/forgot", "/v1/auth/reset", "/v1/auth/reset/check", "/v1/auth/reset-code"}
 
 
 def _protected(path: str) -> bool:

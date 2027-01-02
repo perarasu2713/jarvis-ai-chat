@@ -561,7 +561,16 @@ class Accounts:
 
     # password reset
     def new_reset(self, user_id: int) -> str:
-        token = secrets.token_urlsafe(32)
+        """A long single-use token for a reset link."""
+        return self._save_reset(user_id, secrets.token_urlsafe(32))
+
+    def new_reset_code(self, user_id: int) -> str:
+        """A 6-digit single-use code to type in (the router limits guesses)."""
+        code = f"{secrets.randbelow(10**6):06d}"
+        self._save_reset(user_id, f"code:{user_id}:{code}")
+        return code
+
+    def _save_reset(self, user_id: int, token: str) -> str:
         with self._db() as db:
             db.execute("DELETE FROM resets WHERE user_id = ? OR expires < ?", (user_id, time.time()))
             db.execute(
@@ -571,6 +580,11 @@ class Accounts:
         return token
 
     def reset_user(self, token: str) -> Optional[User]:
+        if ":" in (token or ""):  # a code can't be tried through the link pages
+            return None
+        return self._reset_owner(token)
+
+    def _reset_owner(self, token: str) -> Optional[User]:
         with self._db() as db:
             row = db.execute(
                 "SELECT user_id FROM resets WHERE token_hash = ? AND used = 0 AND expires > ?",
@@ -582,6 +596,17 @@ class Accounts:
         user = self.reset_user(token)
         if not user:
             raise ValueError("This reset link has expired or was already used. Ask for a new one.")
+        self.set_password(user.id, password)  # also signs out every session
+        with self._db() as db:
+            db.execute("UPDATE resets SET used = 1 WHERE token_hash = ?", (_sha(token),))
+        return user
+
+    def use_reset_code(self, email: str, code: str, password: str) -> User:
+        row = self.by_email(email)
+        token = f"code:{row['id'] if row else 0}:{re.sub(r'[^0-9]', '', code)}"
+        user = self._reset_owner(token)
+        if not row or not user:
+            raise ValueError("That code isn't right, or it has expired. Use the code from the newest email.")
         self.set_password(user.id, password)  # also signs out every session
         with self._db() as db:
             db.execute("UPDATE resets SET used = 1 WHERE token_hash = ?", (_sha(token),))
@@ -727,6 +752,41 @@ def _reset_html(name: str, link: str) -> str:
 </td></tr></table></td></tr></table></body></html>"""
 
 
+def sends_codes(method: str) -> bool:
+    """Mail sent by the Apps Script relay carries a code instead of a link:
+    mail filters often take "reset your password" plus a link to a shared
+    hosting address (onrender.com) for phishing."""
+    return method == "gmail-relay"
+
+
+def send_reset_code(to_email: str, name: str, code: str) -> None:
+    from html import escape
+
+    text = (
+        f"Hi {name},\n\n"
+        f"Your Jarvis code is {code}\n\n"
+        "Type it on the page where you asked for it. "
+        f"It works once, for {RESET_MINUTES} minutes.\n\n"
+        "If you didn't ask for a code, you can ignore this email.\n\n"
+        "Jarvis"
+    )
+    html = "<br>".join(escape(line) for line in text.split("\n")).replace(code, f"<b>{code}</b>")
+    _relay(settings(), to_email, f"{code} is your Jarvis code", text, html)
+
+
+def _relay(cfg: Dict[str, str], to_email: str, subject: str, text: str, html: str) -> None:
+    import httpx
+
+    r = httpx.post(
+        cfg["GMAIL_RELAY_URL"],
+        json={"secret": cfg["GMAIL_RELAY_SECRET"], "to": to_email, "subject": subject, "text": text, "html": html},
+        timeout=30,
+        follow_redirects=True,  # Apps Script answers through a redirect
+    )
+    if r.status_code >= 400 or r.text.strip() != "ok":
+        raise RuntimeError(f"The Gmail relay didn't send the email (HTTP {r.status_code}: {r.text.strip()[:80]}).")
+
+
 def send_reset_mail(to_email: str, name: str, link: str) -> str:
     """Send the reset link. Returns the method used ('gmail' / 'formspree').
 
@@ -755,22 +815,7 @@ def send_reset_mail(to_email: str, name: str, link: str) -> str:
                 s.send_message(msg)
         return method
     if method == "gmail-relay":
-        import httpx
-
-        r = httpx.post(
-            cfg["GMAIL_RELAY_URL"],
-            json={
-                "secret": cfg["GMAIL_RELAY_SECRET"],
-                "to": to_email,
-                "subject": subject,
-                "text": _reset_text(name, link),
-                "html": _reset_html(name, link),
-            },
-            timeout=30,
-            follow_redirects=True,  # Apps Script answers through a redirect
-        )
-        if r.status_code >= 400 or r.text.strip() != "ok":
-            raise RuntimeError(f"The Gmail relay didn't send the email (HTTP {r.status_code}: {r.text.strip()[:80]}).")
+        _relay(cfg, to_email, subject, _reset_text(name, link), _reset_html(name, link))
         return method
     if method == "formspree":
         import httpx

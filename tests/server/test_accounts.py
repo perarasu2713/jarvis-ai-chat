@@ -238,7 +238,7 @@ def test_reset_by_gmail_full_flow(env, monkeypatch):
     assert nobody.status_code == 404 and "no account with this email" in nobody.json()["detail"]
     assert sent == []  # and nothing is sent to an email without an account
     r = c.post("/v1/auth/forgot", json={"email": "Mahi@Example.com"})
-    assert r.json() == {"ok": True, "method": "gmail"}
+    assert r.json() == {"ok": True, "method": "gmail", "code": False}  # the laptop still sends a link
     assert sent[0] == ("connect", "smtp.gmail.com", 465)
     assert sent[1] == ("login", "jarvis.owner@gmail.com", "abcdefghijklmnop")
     _, to, subject, body = sent[2]
@@ -271,6 +271,44 @@ def test_many_people_on_one_network_can_each_reset(env, monkeypatch):
     assert sent == people  # each link goes to its own inbox
     codes = [client(env).post("/v1/auth/forgot", json={"email": people[0]}).status_code for _ in range(5)]
     assert codes == [200] * 4 + [429]  # one inbox still can't be flooded
+
+
+def test_reset_by_code_through_the_relay(env, monkeypatch):
+    mails = []
+
+    def relay(url, json=None, **kw):
+        mails.append(json)
+        return httpx.Response(200, text="ok")
+
+    monkeypatch.setattr(httpx, "post", relay)
+    monkeypatch.setenv("GMAIL_RELAY_URL", "https://script.google.com/x")
+    monkeypatch.setenv("GMAIL_RELAY_SECRET", "s3")
+    c = client(env)
+    signup(c)
+    signup(c, name="Friend", email="friend@example.com")
+    old = client(env)
+    signin(old)
+
+    def change(code, email="mahi@example.com", pw="Newpass2027"):
+        return c.post("/v1/auth/reset-code", json={"email": email, "code": code, "password": pw, "confirm": pw})
+
+    assert c.post("/v1/auth/forgot", json={"email": "mahi@example.com"}).json() == {"ok": True, "method": "gmail-relay", "code": True}
+    m = mails[-1]
+    code = m["subject"].split()[0]
+    assert m["to"] == "mahi@example.com" and len(code) == 6 and code.isdigit() and code in m["text"]
+    assert "http" not in m["text"] + m["html"] + m["subject"]  # no link for a filter to object to
+    wrong = f"{(int(code) + 1) % 10**6:06d}"
+    assert change(wrong).status_code == 400
+    assert change(code, email="friend@example.com").status_code == 400  # someone else's code
+    assert change(code, pw="short").status_code == 400  # a weak password doesn't use the code up
+    uid = A.get_accounts().by_email("mahi@example.com")["id"]
+    guess = f"code:{uid}:{code}"  # codes can't be guessed through the unlimited link check
+    assert c.get("/v1/auth/reset/check", params={"token": guess}).status_code == 400
+    assert change(code).status_code == 200
+    assert old.get("/v1/ping").status_code == 401
+    assert change(code).status_code == 400  # once only
+    assert signin(c, pw="Newpass2027").status_code == 200
+    assert [change(wrong).status_code for _ in range(12)][-1] == 429
 
 
 def test_reset_link_ignores_a_forged_host(env, monkeypatch):

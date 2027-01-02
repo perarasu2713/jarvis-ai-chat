@@ -155,8 +155,13 @@ export async function signedOutLocally(notice = ''): Promise<void> {
   useAuth.setState({ status: 'signed-out', user: null, welcome: '', notice });
 }
 
-export function forgotPassword(email: string): Promise<{ ok: boolean; method: string }> {
+export function forgotPassword(email: string): Promise<{ ok: boolean; method: string; code?: boolean }> {
   return call('/v1/auth/forgot', { email });
+}
+
+/** the email held a 6-digit code instead of a link */
+export function resetPasswordByCode(email: string, code: string, password: string, confirm: string): Promise<{ ok: boolean; email: string }> {
+  return call('/v1/auth/reset-code', { email, code, password, confirm });
 }
 
 export function checkResetToken(token: string): Promise<{ ok: boolean; email: string }> {

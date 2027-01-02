@@ -629,3 +629,10 @@ disk folder 5/5, big/right folder 9/9, voice 13/13.
 - **Forgot password** now says when an email has no account on that Jarvis and offers sign-up with the email filled in. Before, it always said "check your email", even when nothing was sent.
 - The reset limit is 30 requests an hour per network (was 6) and 5 per email, so several people on one Wi-Fi can each reset.
 - Tested in a browser on the cloud build: 8 accounts with 8 emails behind one address, each link opened on a different device.
+
+## v25: reset by code on the cloud
+
+- With the Gmail relay (cloud), the reset email carries a 6-digit code and no link, because mail filters can treat "reset your password" plus an onrender.com link as phishing. The person types the code and a new password on the same page. The laptop still sends a link.
+- A code works once, for 30 minutes, with at most 10 tries an hour per email. Codes are refused by the link endpoints.
+- The server log says what happened to each request ("accepted by gmail-relay", "NOT sent", "no account with that email"), without emails or codes.
+- Not proven here: delivery to other people's inboxes through real Gmail.

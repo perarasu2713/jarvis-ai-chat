@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ArrowLeft, MailCheck } from 'lucide-react';
-import { AuthError, forgotPassword } from '../../lib/auth';
+import { AuthError, forgotPassword, useAuth } from '../../lib/auth';
 import { Alert, AuthShell, Field, SubmitButton } from './AuthShell';
+import { ResetCodeForm } from './ResetCodeForm';
 
 export function ForgotPasswordPage() {
   const location = useLocation();
@@ -11,6 +12,7 @@ export function ForgotPasswordPage() {
   const [unknown, setUnknown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState('');
+  const [byCode, setByCode] = useState(useAuth.getState().config?.mail === 'gmail-relay');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -22,7 +24,8 @@ export function ForgotPasswordPage() {
     }
     setBusy(true);
     try {
-      await forgotPassword(email.trim());
+      const r = await forgotPassword(email.trim());
+      setByCode(!!r.code);
       setSentTo(email.trim());
     } catch (err) {
       setUnknown(err instanceof AuthError && err.status === 404);
@@ -38,6 +41,8 @@ export function ForgotPasswordPage() {
       Back to sign in
     </Link>
   );
+
+  if (sentTo && byCode) return <ResetCodeForm email={sentTo} onAgain={() => setSentTo('')} footer={back} />;
 
   if (sentTo) {
     return (
@@ -62,7 +67,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Reset your password"
-      subtitle="Enter the email you use for Jarvis and we’ll send you a link to choose a new password."
+      subtitle={`Enter the email you use for Jarvis and we\u2019ll send you a ${byCode ? 'code' : 'link'} to choose a new password.`}
       footer={back}
     >
       {error && (
@@ -87,7 +92,7 @@ export function ForgotPasswordPage() {
           onChange={(e) => { setEmail(e.target.value); setError(''); setUnknown(false); }}
           placeholder="you@example.com"
         />
-        <SubmitButton busy={busy}>{busy ? 'Sending' : 'Send reset link'}</SubmitButton>
+        <SubmitButton busy={busy}>{busy ? 'Sending' : byCode ? 'Send code' : 'Send reset link'}</SubmitButton>
       </form>
     </AuthShell>
   );
