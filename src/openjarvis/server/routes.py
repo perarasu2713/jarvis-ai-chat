@@ -18,6 +18,7 @@ from fastapi.responses import StreamingResponse
 
 from openjarvis.core.paths import get_config_dir
 from openjarvis.core.types import Message, Role, ToolCall
+from openjarvis.server.answer_style import FORM
 from openjarvis.server.model_capabilities import is_embed_only_model
 from openjarvis.server.models import (
     ChatCompletionChunk,
@@ -175,15 +176,8 @@ def _ensure_identity_prompt(messages: list[Message], app_config) -> list[Message
 
 # How fast (direct) answers are written: clear and well structured, like a
 # good assistant, without padding short answers.
-ANSWER_STYLE = (
-    "Answer style: be accurate, clear and professional. Match the length to "
-    "the question: greetings and simple questions get 1-3 sentences. When the "
-    "user asks to explain, describe, teach, compare or give details, write "
-    "well-structured Markdown: a one-line direct answer first, then ## headings "
-    "for the main parts, **bold** key terms, bullet or numbered lists, a table "
-    "for comparisons, fenced code blocks with the language name for code, and "
-    "a short summary at the end. Never invent facts; say when you are not sure."
-)
+# how answers are laid out (the question's type is added per message)
+ANSWER_STYLE = FORM
 
 
 async def _agent_backup_answer(engine, model, req, app_config, exc, chunk_id):
@@ -260,6 +254,14 @@ async def _with_backups(engine, model, first_iter, messages, req, app_config, ou
     )
     if not order:
         return first_iter
+    # a big, detailed answer: let the strongest free model try first
+    from openjarvis.server.answer_style import wants_long_answer
+    from openjarvis.server.voice import spoken_reply as _spoken
+
+    if not private and not _spoken.get() and wants_long_answer(messages):
+        stronger = fb.strongest_first(order, avail)
+        if stronger != order:
+            order, first_iter, model = stronger, None, stronger[0]
     first = first_iter
     if model in avail.nim_models and _engine_key_for_model(engine, model) != "nim":
         # an NVIDIA model picked in the page while no NVIDIA engine was set up
@@ -616,9 +618,9 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
             if suggested > request_body.max_tokens:
                 request_body.max_tokens = suggested
             # exam / in-depth questions: room for a really long answer
-            from openjarvis.server.answer_style import question_type
+            from openjarvis.server.answer_style import depth
 
-            if question_type(query_text_for_complexity) in ("exam", "deep"):
+            if depth(query_text_for_complexity) == "long":
                 request_body.max_tokens = max(request_body.max_tokens, 16000)
         except Exception:
             logging.getLogger("openjarvis.server").debug(

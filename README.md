@@ -52,7 +52,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
     <td width="33%" valign="top"><h3>🎨 Draws and checks pictures</h3>Describe a picture in any words. Jarvis plans it, draws it with FLUX.2, and checks the result against your request.</td>
   </tr>
   <tr>
-    <td valign="top"><h3>🔎 Researches the web</h3>Deep Research searches the web, reads pages from several websites, and writes an answer with numbered sources.</td>
+    <td valign="top"><h3>🔎 Researches the web</h3>Deep Research searches the web, reads pages from several websites, and writes a clear answer with its sources.</td>
     <td valign="top"><h3>🔁 Switches models by itself</h3>If one free model fails or runs out of quota, the next continues the same answer.</td>
     <td valign="top"><h3>🔐 Keeps accounts separate</h3>Each person has their own account, chats, files and pictures, saved and restored on any device.</td>
   </tr>
@@ -97,7 +97,9 @@ Most chatbots answer typed questions in English and lose track of your files whe
 
 ### 💬 Chat that fits the question
 
-- **The answer's shape follows the question.** A greeting gets one warm line, "explain for 13 marks" gets a full exam answer, and "difference between" gets a comparison table.
+- **The answer's shape and length follow the question.** A fact gets one clear line, a choice gets a pick with reasons, "difference between" gets a comparison table, and "explain for 13 marks" gets a full exam answer.
+- **Looks up what changes.** Prices, news, results and who holds an office are checked on the web, even in normal chat.
+- **The strongest free model** writes the long, detailed answers, with faster models as backup.
 - **Code answers are complete:** runnable code, an explanation, a dry run and the complexity.
 - **Steps only where they help.** Recipes and installation guides get numbered steps. Concepts are explained by topic.
 - **Replies in your language,** including Tanglish and Hinglish.
@@ -145,8 +147,8 @@ Most chatbots answer typed questions in English and lose track of your files whe
 - **Filters** out results that aren't about the topic, and favours official and trusted websites.
 - **Reads the pages,** not just the search summaries, and keeps the passages that matter.
 - **Cross-checks** key figures with an official or second source, and searches again for anything missing.
-- **Cites its sources** with numbered links and a source list.
-- **Checks its figures.** A number credited to the wrong source is corrected, and one that no source contains is pointed out.
+- **Lists its sources** under the answer, so you can open and check them.
+- **Checks its figures.** Every cited number is compared with the pages it came from, and one that no page confirms is rewritten or left out.
 
 ### 👤 Accounts that follow you
 
@@ -232,7 +234,7 @@ flowchart LR
     F --> R[Read pages from<br>different websites]
     R --> G{Confirmed by an<br>official source?}
     G -->|Not yet| S
-    G -->|Yes| W[Write with<br>numbered sources]
+    G -->|Yes| W[Write the answer<br>in the right form]
     W --> C[Check figures<br>against the sources]
 ```
 
@@ -534,7 +536,7 @@ flowchart LR
 4. Deploy, then add the site's address to your Google client's **Authorized JavaScript origins**.
 
 > [!NOTE]
-> **Limits of the live demo:** 20 MB per file, and for each visitor 40 messages an hour, 10 pictures a day and 5 Deep Research questions a day. Local Ollama models and Private mode are available only when you run Jarvis yourself.
+> **Limits of the live demo:** 20 MB per file, and for each visitor 40 messages an hour, 10 pictures a day and 10 web-researched answers a day. Local Ollama models and Private mode are available only when you run Jarvis yourself.
 
 ---
 

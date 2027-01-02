@@ -118,7 +118,7 @@ def test_guest_research_uses_the_web_not_the_owners_data(monkeypatch):
         body = TestClient(app).post("/api/research", json={"query": "solar or wind?"}).text
     finally:
         current_user.reset(tok)
-    assert "Solar is cheaper [1]." in body and '"ref": 1' in body and "example.org" in body and '"type": "done"' in body
+    assert "Solar is cheaper." in body and '"ref": 1' in body and "example.org" in body and '"type": "done"' in body
 
 
 def test_research_says_so_when_search_is_down(monkeypatch):

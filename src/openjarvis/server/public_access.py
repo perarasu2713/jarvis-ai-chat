@@ -128,7 +128,7 @@ def _limits() -> List[Tuple[str, str, int, int, str]]:
          "You've sent a lot of messages this hour. Please try again a little later."),
         ("POST", "/v1/images/generate", _env_int("JARVIS_VISITOR_PICTURES_PER_DAY", 10), 86400,
          "You've reached today's picture limit. Please try again tomorrow."),
-        ("POST", "/api/research", _env_int("JARVIS_VISITOR_RESEARCH_PER_DAY", 5), 86400,
+        ("POST", "/api/research", _env_int("JARVIS_VISITOR_RESEARCH_PER_DAY", 10), 86400,
          "You've reached today's Deep Research limit. Please try again tomorrow."),
         ("POST", "/v1/speech", _env_int("JARVIS_VISITOR_SPEECH_PER_HOUR", 120), 3600,
          "Too many voice requests this hour. Please try again a little later."),

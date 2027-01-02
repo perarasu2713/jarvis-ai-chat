@@ -285,6 +285,24 @@ const NEEDS_TOOLS = new RegExp(
   'i',
 );
 
+/** Questions whose answer changes with time, so memory isn't good enough:
+ * prices, news, results, who holds an office, the latest version. */
+const CHANGES = new RegExp(
+  '\\b(search (the )?(web|internet|online)|google (it|this|for)|look\\s?up|' +
+    `latest|newest|${LIVE} (today|now|right now|currently)|today'?s ${LIVE}|current(ly)? |news\\b|weather|who won|` +
+    '(stock|gold|petrol|diesel|silver|bitcoin|share) (price|rate)|price of|release date|' +
+    'who(\\s+is|\'s) (the )?(current |present |new )?(cm|chief minister|pm|prime minister|president|vice president|governor|ceo|cto|chairman|captain|coach|minister|mayor|world champion)\\b|' +
+    '(in|of|for|since) 202[6-9])',
+  'i',
+);
+// feelings, the clock, and things on this computer are not web questions
+const NOT_WEB = /\b(i|i'm|im|am i|my|me)\b|^\W*(what('?s| is) )?(the )?(current )?(date|time|day)\b|\b(code|program|function|error|variable|loop)\b/i;
+
+/** Should this question be looked up on the web, even in normal chat? */
+export function needsFreshFacts(text: string): boolean {
+  return text.length < 300 && CHANGES.test(text) && !NOT_WEB.test(text);
+}
+
 export function needsTools(text: string): boolean {
   return NEEDS_TOOLS.test(text);
 }

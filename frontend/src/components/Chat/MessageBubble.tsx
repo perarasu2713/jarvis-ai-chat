@@ -11,9 +11,7 @@ import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
 import { ResearchSources } from './ResearchSources';
 import { ResearchTimeline } from './ResearchTimeline';
-import { citedSources, keepMoney, withSourceList } from '../../lib/researchText';
-import { rehypeCitations } from '../../lib/rehype-citations';
-import { XRayFooter } from './XRayFooter';
+import { citedSources, hideCitations, withSourceList } from '../../lib/researchText';
 import { Halo } from '../ui/Halo';
 import { SpeakMessageButton } from './SpeakMessageButton';
 import type { ChatMessage } from '../../types';
@@ -49,6 +47,12 @@ const autoDirComponents = Object.fromEntries(
   ]),
 );
 
+// no guessing of a language: it put wrong names above diagrams
+const REHYPE: any[] = [[rehypeHighlight, { detect: false }], rehypeKatex];
+
+// diagrams and plain text need no language name above them
+const PLAIN = new Set(['', 'text', 'txt', 'plain', 'plaintext', 'none', 'ascii', 'diagram']);
+
 function CodeBlockPre({ children, ...props }: any) {
   const [copied, setCopied] = useState(false);
   const codeElement = Array.isArray(children) ? children[0] : children;
@@ -73,7 +77,7 @@ function CodeBlockPre({ children, ...props }: any) {
         className="flex items-center justify-between pl-4 pr-2 py-1.5 text-xs"
         style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border-subtle)' }}
       >
-        <span>{lang || 'code'}</span>
+        <span>{PLAIN.has(lang) ? '' : lang}</span>
         <button
           onClick={handleCopy}
           className="flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer"
@@ -150,28 +154,15 @@ function ChatImage({ src, alt }: { src?: string; alt?: string }) {
 export function MessageBubble({ message, isLive = false }: Props) {
   const isUser = message.role === 'user';
 
-  const cleanContent = useMemo(() => tidyMarkdown(stripThinkTags(message.content)), [message.content]);
-
-  // Build a ref→source lookup once per render. Memoized so the rehype plugin
-  // identity stays stable until the source list actually changes.
-  const sourcesMap = useMemo(() => {
-    const m = new Map<number, NonNullable<ChatMessage['researchSources']>[number]>();
-    for (const s of message.researchSources ?? []) {
-      if (typeof s.ref === 'number') m.set(s.ref, s);
-    }
-    return m;
-  }, [message.researchSources]);
+  const cleanContent = useMemo(() => {
+    const text = stripThinkTags(message.content);
+    return tidyMarkdown(message.isResearch ? hideCitations(text) : text);
+  }, [message.content, message.isResearch]);
 
   const cited = useMemo(
-    () => citedSources(cleanContent, message.researchSources),
-    [cleanContent, message.researchSources],
+    () => citedSources(message.content, message.researchSources),
+    [message.content, message.researchSources],
   );
-
-  const rehypePlugins = useMemo(() => {
-    const base: any[] = [[rehypeHighlight, { detect: true }], rehypeKatex];
-    if (sourcesMap.size > 0) base.push([rehypeCitations, { sources: sourcesMap }]);
-    return base;
-  }, [sourcesMap]);
 
   if (isUser) {
     return (
@@ -215,7 +206,7 @@ export function MessageBubble({ message, isLive = false }: Props) {
       </div>
       <div className="min-w-0 flex-1">
       {/* Deep Research timeline (steps + status) */}
-      {(message.isResearch || (message.researchTraces && message.researchTraces.length > 0)) && (
+      {isLive && (message.isResearch || (message.researchTraces && message.researchTraces.length > 0)) && (
         <ResearchTimeline
           traces={message.researchTraces ?? []}
           isLive={isLive}
@@ -240,14 +231,14 @@ export function MessageBubble({ message, isLive = false }: Props) {
         <div className="prose max-w-none">
           <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkMath]}
-            rehypePlugins={rehypePlugins}
+            rehypePlugins={REHYPE}
             components={{
               ...autoDirComponents,
               pre: CodeBlockPre,
               img: ChatImage,
             }}
           >
-            {message.isResearch ? keepMoney(cleanContent) : cleanContent}
+            {cleanContent}
           </ReactMarkdown>
         </div>
       )}
@@ -260,11 +251,6 @@ export function MessageBubble({ message, isLive = false }: Props) {
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}
       </div>
-      <XRayFooter
-        usage={message.usage}
-        telemetry={message.telemetry}
-        isResearch={message.isResearch}
-      />
       </div>
     </div>
   );

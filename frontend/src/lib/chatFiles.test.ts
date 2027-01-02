@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setUserScope } from './userScope';
-import { needsTools, useAttachments, NEW_CHAT } from './chatFiles';
+import { needsFreshFacts, needsTools, useAttachments, NEW_CHAT } from './chatFiles';
 
 // Tests run outside a browser: a tiny in-memory localStorage.
 const memory = new Map<string, string>();
@@ -25,6 +25,19 @@ describe('needsTools (which questions still use the tool agent)', () => {
     for (const q of ['hello there', 'explain hashing in cryptography', 'write a java program for bubble sort', 'what is an API?',
       'i feel so low and tired today, can you talk to me like my mom', 'I am stressed right now', 'currently I feel lazy', '234583*12345']) {
       expect(needsTools(q)).toBe(false);
+    }
+  });
+});
+
+describe('needsFreshFacts (looked up on the web in normal chat)', () => {
+  it('prices, news, results and office holders', () => {
+    for (const q of ['gold price today', "today's news", 'who is the CM of Tamil Nadu', 'latest version of python', 'who won the match yesterday', 'weather in Chennai', 'current repo rate in india']) {
+      expect(needsFreshFacts(q)).toBe(true);
+    }
+  });
+  it('not lasting knowledge, feelings, code or the clock', () => {
+    for (const q of ['what is polymorphism', 'explain DBMS normalization for 13 marks', 'I feel low today', 'what is the time now', 'current date', 'write code to print the latest value', 'compare lion vs tiger', 'hello']) {
+      expect(needsFreshFacts(q)).toBe(false);
     }
   });
 });

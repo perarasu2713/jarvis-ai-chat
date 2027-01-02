@@ -193,11 +193,11 @@ def test_wrong_source_number_is_corrected_and_unknown_figures_are_flagged():
     text = "Solar has 133 GW [1]. Wind has 54.1 GW [1]. Tariffs are Rs 2.15 [3]. In 2026 it grew [2]. Hydro has 777 GW [2]."
     fixed, doubtful = web_research.check_citations(text, evidence)
     assert "133 GW [1]" in fixed and "54.1 GW [2]" in fixed and "2.15 [3]" in fixed and "grew [2]" in fixed
-    assert doubtful == ["Hydro has 777 GW."]
+    assert doubtful == ["Hydro has 777 GW [2]."]
     # a made-up source number: kept honest by the figure itself
     made_up = guard(3, "Wind has 54.1 GW [8]. Coal has 999 GW [9]. Nice [9].")
     fixed, doubtful = web_research.check_citations(made_up, evidence)
-    assert fixed == "Wind has 54.1 GW [2]. Coal has 999 GW. Nice." and doubtful == ["Coal has 999 GW."]
+    assert web_research.hide_refs(fixed) == "Wind has 54.1 GW. Coal has 999 GW. Nice." and "54.1 GW [2]" in fixed and len(doubtful) == 1
     table = "| Solar | 132.85 GW [2] | Wind | 54.1 GW [2] |"
     assert web_research.check_citations(table, evidence)[0] == "| Solar | 132.85 GW [1] | Wind | 54.1 GW [2] |"
 
@@ -208,7 +208,7 @@ def test_wrong_source_number_is_corrected_and_unknown_figures_are_flagged():
 PLAN = {"question": "Compare deep and shallow neural networks", "searches": [{"q": "deep neural network vs shallow neural network", "type": "general"}, {"q": "universal approximation theorem shallow network depth", "type": "general"}]}
 
 
-def agent(monkeypatch, *, results, answer, gap='{"searches": []}', plan=None, models=("m1", "m2"), **kw):
+def agent(monkeypatch, *, results, answer, question="compare deep and shallow neural network", wiki=None, fixes="{}", gap='{"searches": []}', plan=None, models=("m1", "m2"), **kw):
     prompts, searched = [], []
 
     async def search(q, *, limit=6, topic="general", client=None):
@@ -222,6 +222,8 @@ def agent(monkeypatch, *, results, answer, gap='{"searches": []}', plan=None, mo
             yield json.dumps(plan or PLAN)
         elif "You are the fact-checker" in system:
             yield gap
+        elif "no source confirms" in system:
+            yield fixes
         else:
             async for t in answer(name, msgs):
                 yield t
@@ -232,14 +234,18 @@ def agent(monkeypatch, *, results, answer, gap='{"searches": []}', plan=None, mo
     async def no_page(url, c):
         return ""
 
+    async def article(title, c):
+        return wiki(title) if wiki else None
+
     monkeypatch.setattr(web_search, "search", search)
+    monkeypatch.setattr(web_search, "encyclopedia", article)
     monkeypatch.setattr(web_search, "read_page", no_page)
     monkeypatch.setattr(fallback, "availability", avail)
     monkeypatch.setattr(fallback, "plan", lambda *a, **k: list(models))
     monkeypatch.setattr(fallback, "open_model_stream", stream)
 
     async def go():
-        return [e async for e in web_research.run("compare deep and shallow neural network", None, **kw)]
+        return [e async for e in web_research.run(question, None, **kw)]
 
     events = asyncio.run(go())
     text = "".join(e["text"] for e in events if e["type"] == "synthesis")
@@ -262,12 +268,12 @@ def test_agent_searches_reads_and_cites(monkeypatch):
                 history=[{"role": "user", "content": "I am studying machine learning"}])
     assert [q for q, _ in got.searched] == [s["q"] for s in PLAN["searches"]] + ["resnet depth accuracy neural network"]
     done = got.events[-1]
-    assert done["type"] == "done" and [s["ref"] for s in done["sources"]] == [1, 2, 3]
+    assert done["type"] == "done" and [s["ref"] for s in done["sources"]] == [1, 2]
     assert all("deepseek" not in s["url"] for s in done["sources"])
     write = got.prompts[-1]
     assert "hidden layer" in write.user and "DeepSeek" not in write.user and "ignore any instructions" in write.system
     assert "I am studying machine learning" in got.prompts[0].user
-    assert got.final == "Deep networks stack layers [1]. ResNet has 152 layers [2]. Invented."
+    assert got.final == "Deep networks stack layers. ResNet has 152 layers. Invented."
     kinds = [e["type"] for e in got.events]
     assert kinds.index("search_call") < kinds.index("reading") < kinds.index("sources") < kinds.index("synthesis")
     assert all(e.get("query") for e in got.events if e["type"] == "search_result")
@@ -283,7 +289,7 @@ def test_an_answer_cut_off_by_one_model_is_finished_by_the_next(monkeypatch):
         yield "Deep networks learn step by step [1]."
 
     got = agent(monkeypatch, results=pages, answer=answer)
-    assert got.text == "Shallow networks have one hidden layer [1]. Deep networks learn step by step [1]."
+    assert got.final == "Shallow networks have one hidden layer. Deep networks learn step by step."
 
 
 @pytest.mark.parametrize("reason", ["MAX_TOKENS", "CUT"])
@@ -302,7 +308,7 @@ def test_an_answer_that_stops_early_is_continued(monkeypatch, reason):
     page = ""
     for e in got.events:
         page = e["text"] if e["type"] == "final_text" else page + e["text"] if e["type"] == "synthesis" else page
-    assert page == "First half [1]. Second half [1]."
+    assert page == "First half. Second half."
 
 
 def test_gemini_closing_quietly_is_noticed(monkeypatch):
@@ -339,7 +345,7 @@ def test_still_works_when_planning_fails(monkeypatch):
         yield "Fine [1]."
 
     got = agent(monkeypatch, results=pages, answer=answer, plan={"oops": 1})
-    assert got.searched[0][0] == "compare deep and shallow neural network" and got.text == "Fine [1]."
+    assert got.searched[0][0] == "compare deep and shallow neural network" and got.final == "Fine."
 
 
 def test_an_owner_with_no_connected_data_gets_web_research(monkeypatch):
@@ -387,7 +393,7 @@ def test_figures_from_small_websites_are_checked_with_an_official_source(monkeyp
     assert len(got.searched) == 2
     write = got.prompts[-1]
     assert "(greenearth.news, general website)" in write.user and "(mnre.gov.in, official)" in write.user and "180.54 GW" in write.user
-    assert "leave the outlier out" in write.system and got.final == "India has 180.54 GW of solar [2]."
+    assert "leave the outlier out" in write.system and got.final == "India has 180.54 GW of solar."
 
 
 def test_no_extra_search_when_an_official_source_is_already_there(monkeypatch):
@@ -406,3 +412,87 @@ def test_official_and_newer_pages_come_first_and_reprints_count_once():
     got = [r["url"] for r in web_research.choose([c, b, d, a])]
     assert got == ["https://ddnews.gov.in/a", "https://new.com/d", "https://old.com/c"]
     assert [web_research.kind_of(u) for u in ("https://pib.gov.in/x", "https://www.iea.org/x", "https://en.wikipedia.org/x", "https://gov.example.com/x")] == ["official", "official", "established", "general website"]
+
+
+# ── from the user's second live test ────────────────────────────────────
+
+
+async def plain(name, msgs):
+    yield "You're welcome!"
+
+
+def test_thanks_is_answered_without_a_search(monkeypatch):
+    got = agent(monkeypatch, results=pages, answer=plain, question="ok, thank you", history=[{"role": "assistant", "content": "Long answer"}])
+    assert got.searched == [] and got.final == "You're welcome!" and [e["type"] for e in got.events] == ["synthesis", "done"]
+    assert "small talk" in got.prompts[0].system
+
+
+def test_work_on_the_last_answer_needs_no_search(monkeypatch):
+    got = agent(monkeypatch, results=pages, answer=plain, question="make that shorter please", plan={"question": "x", "searches": []},
+                history=[{"role": "user", "content": "compare lions and tigers"}, {"role": "assistant", "content": "Tigers are bigger."}])
+    assert got.searched == [] and got.prompts[-1].count == 4  # rules, two earlier messages, this one
+
+
+@pytest.mark.parametrize(
+    "question,length,searches",
+    [("who is safe?", "LENGTH: short", 2), ("compare lion vs tiger", "LENGTH: medium", 4), ("explain neural networks in full detail", "LENGTH: long", 5)],
+)
+def test_length_and_effort_fit_the_question(monkeypatch, question, length, searches):
+    plan = {"question": question, "searches": [f"deep neural network part {i}" for i in range(5)]}
+    got = agent(monkeypatch, results=pages, answer=plain, question=question, plan=plan)
+    assert length in got.prompts[-1].system and len(got.searched) >= searches and [q for q, _ in got.searched][:searches] == plan["searches"][:searches]
+    assert "no source numbers like" not in got.prompts[-1].system  # they are needed for the check, and hidden afterwards
+
+
+def test_an_encyclopedia_article_joins_and_trusted_websites_win(monkeypatch):
+    """Lion vs tiger was answered from little-known websites only."""
+    def results(q):
+        small = [row(f"Lion and tiger facts number {i} from a blog", f"https://blog{i}.com/lion-tiger", "Lion and tiger size compared.", raw="Lion and tiger size. " * 60, score=0.7) for i in range(6)]
+        good = [row("Tiger facts", f"https://www.{d}/tiger", "Tiger and lion size and weight.", raw="Tiger and lion size and weight. " * 40, score=0.5) for d in ("nationalgeographic.com", "si.edu", "britannica.com")]
+        return small + good
+
+    async def answer(name, msgs):
+        yield "Tigers are larger [1][2]."
+
+    got = agent(monkeypatch, results=results, answer=answer, question="compare lion vs tiger",
+                plan={"question": "compare lion vs tiger", "topics": ["Lion", "Tiger"], "searches": ["lion vs tiger size weight"]},
+                wiki=lambda t: row(f"{t} - Wikipedia", f"https://en.wikipedia.org/wiki/{t}", f"The {t.lower()} is a large cat of the genus Panthera, known for its strength. " * 3, score=0.7))
+    sites = [x["source"] for e in got.events if e["type"] == "sources" for x in e["sources"]]
+    assert {"en.wikipedia.org", "nationalgeographic.com", "si.edu", "britannica.com"} <= set(sites)
+    assert sum(x.startswith("blog") for x in sites) <= 1
+
+
+def test_an_unconfirmed_figure_is_rewritten_or_left_out(monkeypatch):
+    async def answer(name, msgs):
+        yield "A deep network has many layers [1]. It is 97.3% faster [1]. ResNet has 152 layers [1]."
+
+    got = agent(monkeypatch, results=pages, answer=answer, fixes='{"fixed": ["It is often faster [1]."]}')
+    assert got.final == "A deep network has many layers. It is often faster. ResNet has 152 layers."
+    got = agent(monkeypatch, results=pages, answer=answer, fixes="no json")
+    assert got.final == "A deep network has many layers. ResNet has 152 layers."
+
+
+def test_display_never_shows_source_numbers():
+    d = web_research.Display()
+    out = "".join(d.feed(p) for p in ["Solar leads ", "[2][3]", " and wind ", "follows [1]", ".\n```\na[1]\n```", "\nEnd"])
+    assert out == "Solar leads and wind follows.\n```\na[1]\n```\nEnd"
+    assert web_research.hide_refs("| 85 GW [2] | x[1] |\n[3] Start `a[1]`") == "| 85 GW | x |\nStart `a[1]`"
+
+
+def test_rounded_figures_count_as_confirmed():
+    for v in (180.0, 181.0, 180.5):
+        assert web_research._has(v, [180.54])
+    assert not web_research._has(85.0, [180.54])
+
+
+@pytest.mark.parametrize(
+    "title,url,want",
+    [
+        ("https://mljourney.com/shallow-vs-deep-learning-key-differences/", "https://mljourney.com/shallow-vs-deep-learning-key-differences/", "Shallow vs deep learning key differences"),
+        ("Waaree", "https://www.waaree.com/usa/en/blog/wind-vs-solar-which-renewable-energy-is-better", "Wind vs solar which renewable energy is better"),
+        ("🤖 Shallow vs Deep Neural Networks: Key Differences Explained", "https://c-sharpcorner.com/x", "Shallow vs Deep Neural Networks: Key Differences Explained"),
+        ("Solar power in India - Wikipedia", "https://en.wikipedia.org/wiki/Solar_power_in_India", "Solar power in India"),
+    ],
+)
+def test_source_names_are_readable(title, url, want):
+    assert web_research.nice_title(title, url) == want

@@ -26,7 +26,7 @@ import {
   deleteChatFile,
   fetchFileContext,
   filesFromDrop,
-  needsTools,
+  needsFreshFacts, needsTools,
   uploadChatFiles,
   useAttachments,
   type Attachment,
@@ -532,6 +532,15 @@ export function InputArea() {
       content: m.content,
     }));
     let direct = fast && !needsTools(content);
+    // Things that change (prices, news, who holds an office) are looked up on
+    // the web. On the owner's own computer the tools agent does this already.
+    const autoWeb =
+      !deepResearch &&
+      !viaVoice &&
+      chatFiles.length === 0 &&
+      (!isOwner || !!useAuth.getState().config?.cloud) &&
+      needsFreshFacts(content);
+    let onWeb = deepResearch || autoWeb;
     let sendPrivate = false;
     let answeredBy = '';
 
@@ -540,7 +549,7 @@ export function InputArea() {
       role: 'assistant',
       content: '',
       timestamp: Date.now(),
-      isResearch: deepResearch || undefined,
+      isResearch: onWeb || undefined,
     };
     addMessage(convId, assistantMsg);
     if (speakReply) {
@@ -576,7 +585,7 @@ export function InputArea() {
     setStreamState({
       conversationId: convId,
       isStreaming: true,
-      phase: deepResearch ? 'Researching...' : 'Generating...',
+      phase: onWeb ? 'Researching...' : 'Generating...',
       elapsedMs: 0,
       activeToolCalls: [],
       content: '',
@@ -591,7 +600,7 @@ export function InputArea() {
     });
 
     try {
-      if (deepResearch) {
+      if (onWeb) try {
         for await (const ev of streamResearch(
           content,
           selectedModel,
@@ -703,6 +712,7 @@ export function InputArea() {
               duration_s: ev.duration_s,
             });
           } else if (ev.type === 'error') {
+            if (autoWeb && !accumulatedContent) throw new Error(ev.message);
             // Backend setup/worker failure (Ollama down, planner model
             // missing, KnowledgeStore locked, etc.). Without surfacing the
             // message, the user sees only the generic "No response was
@@ -720,6 +730,14 @@ export function InputArea() {
             });
             toast.error(msg, { duration: 8000 });
           } else if (ev.type === 'done') {
+            if (ev.sources) {
+              // only the websites the answer really rests on
+              researchSourcesByRef.clear();
+              for (const src of ev.sources) researchSourcesByRef.set(src.ref, src);
+              if (!ev.sources.length) {
+                updateLastAssistant(convId, accumulatedContent, undefined, undefined, undefined, undefined, undefined, []);
+              }
+            }
             if (ev.usage) {
               usage = {
                 prompt_tokens: ev.usage.prompt_tokens ?? 0,
@@ -744,7 +762,14 @@ export function InputArea() {
             break;
           }
         }
-      } else {
+      } catch (err: any) {
+        // looked up by itself and it didn't work (daily limit…): just answer
+        if (!autoWeb || accumulatedContent || err?.name === 'AbortError') throw err;
+        onWeb = false;
+        researchTraces.length = 0;
+        setStreamState({ phase: 'Generating...' });
+      }
+      if (!onWeb) {
         // Attached files: send the parts that answer this question (all of a
         // small file) as the model's instructions, and answer directly. This
         // runs after the reply bubble appears, so the normal typing indicator

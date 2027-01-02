@@ -116,7 +116,9 @@ export type ResearchEvent =
       energy_j: number;
       duration_s: number;
     }
-  | { type: 'done'; usage?: TokenUsage }
+  | { type: 'done';
+      /** the websites the answer rests on */
+      sources?: ResearchSource[]; usage?: TokenUsage }
   | { type: 'error'; message: string };
 
 export interface LiveEnergyMetrics {

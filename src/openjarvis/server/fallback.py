@@ -351,6 +351,37 @@ def resolve_local(avail: Availability, preferred: str = "") -> str:
     return usable[0] if usable else ""
 
 
+# Better at long, careful answers, but only 20 free requests a day and
+# sometimes slow to start: used for big questions only, with a short wait.
+STRONG_MODEL = "gemini-flash-latest"
+STRONG_WAIT = 12.0
+
+
+def strongest_first(order: List[str], avail: Availability) -> List[str]:
+    """Put the strongest free model in front, when the user is on the default
+    model (a model they picked themselves is respected) and it is rested."""
+    if (
+        not order
+        or not order[0].startswith("gemini-")
+        or "lite" not in order[0]
+        or not avail.gemini_key
+        or COOLDOWN.active(STRONG_MODEL)
+    ):
+        return order
+    return [STRONG_MODEL] + [m for m in order if m != STRONG_MODEL]
+
+
+def wait_for_first(model: str) -> float:
+    """How long to wait for a model's first word."""
+    if model == STRONG_MODEL:
+        return STRONG_WAIT
+    return (
+        FIRST_TOKEN_TIMEOUT_LOCAL
+        if is_local_name(model)
+        else FIRST_TOKEN_TIMEOUT_CLOUD
+    )
+
+
 def plan(
     chosen: str,
     chain: List[str],
@@ -520,11 +551,7 @@ async def answer(
         wait = (
             timeouts(model)
             if timeouts
-            else (
-                FIRST_TOKEN_TIMEOUT_LOCAL
-                if is_local_name(model)
-                else FIRST_TOKEN_TIMEOUT_CLOUD
-            )
+            else wait_for_first(model)
         )
         got = False
         async for token in _timed(it, wait, IDLE_TIMEOUT):
@@ -558,11 +585,7 @@ async def answer(
         first_wait = (
             timeouts(model)
             if timeouts
-            else (
-                FIRST_TOKEN_TIMEOUT_LOCAL
-                if is_local_name(model)
-                else FIRST_TOKEN_TIMEOUT_CLOUD
-            )
+            else wait_for_first(model)
         )
         continuing = bool(shown.strip())
         seen_lines = (
@@ -633,13 +656,21 @@ async def answer(
                         piece = " " + piece
                     shown += piece
                     yield piece
-            if reason in _RETRY_REASONS and model not in retried and not shown.strip():
+            strong = model == STRONG_MODEL
+            if (
+                reason in _RETRY_REASONS
+                and model not in retried
+                and not shown.strip()
+                and not strong
+            ):
                 retried.add(model)  # one more try of the same model
                 retry_next = model
                 continue
-            COOLDOWN.put(model, secs, reason)
+            # the strong model is an extra: rest it longer, and don't take its
+            # slowness as a sign that all of Gemini is down
+            COOLDOWN.put(model, max(secs, 1800) if strong else secs, reason)
             outcome.failures.append((model, reason))
-            if reason in _DOWN_REASONS:
+            if reason in _DOWN_REASONS and not strong:
                 down.add(provider_of(model))
             if len(models) == 1:
                 raise  # nothing to fall back to: show the real error

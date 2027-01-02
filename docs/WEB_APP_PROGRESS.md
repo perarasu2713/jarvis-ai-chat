@@ -658,3 +658,14 @@ Found in the first live test: the answer said India has 85 GW of solar, from one
 - A fact-checking step after the first pages: anything important from a single, general or old page needs a confirming search (up to 3 searches, 5 more pages). If the model asks for none and no official page was read, one official search is made anyway.
 - Sources are marked official, established or general website for the writer: official and newest wins, outliers are left out, and a figure only a general website gives can't be a headline figure.
 - Official websites and newer pages rank higher; a reprint of the same article isn't a second source.
+
+## v28: the right answer in the right form
+
+From the user's second live test: source numbers glued to the text ("237"), a table on one line with a stray character, a web search for "ok, thank you", little-known websites, and every answer in the same shape.
+
+- `answer_style.py`: new question types (choice, list, plan, explain), a size for each question (short, normal, long), "in short" always wins, one set of layout rules (`FORM`) for every answer, and today's date. "compare deep and shallow networks" is no longer read as "explain deeply".
+- `fallback.py`: `strongest_first` lets gemini-flash-latest (20 free requests a day) write long answers and research; it waits 12 seconds at most and then rests, so the usual models take over.
+- Deep Research: small talk and work on the last answer need no search; short follow-ups keep their subject; more pages for bigger questions; Wikipedia articles join in; trusted websites first. Source numbers are used for the check and then removed. A figure no page confirms is rewritten, or left out.
+- Normal chat on the live site looks up things that change (`needsFreshFacts`), and falls back to a normal answer when the search limit is used up. Visitors get 10 web-researched answers a day (was 5).
+- The page: no source numbers, search counts, timings or model names under answers (older chats too); flat or slipped tables are repaired; `$14` is money; `\\( \\)` formulas are drawn; no "text" label or guessed language above diagrams.
+- Not proven here: real Gemini and real Tavily.

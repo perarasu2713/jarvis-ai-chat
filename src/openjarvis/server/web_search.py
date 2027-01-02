@@ -177,6 +177,18 @@ async def _wikipedia(client: httpx.AsyncClient, query: str, limit: int) -> List[
     return [x for x in out if x]
 
 
+async def encyclopedia(title: str, client: httpx.AsyncClient) -> Optional[Row]:
+    """The Wikipedia article about *title*, as one solid source among others.
+    Never raises: research goes on without it."""
+    try:
+        rows = await asyncio.wait_for(_wikipedia(client, title, 1), timeout=6)
+    except Exception as exc:
+        logger.info("no encyclopedia article: %s", type(exc).__name__)
+        return None
+    # no "raw": the whole article is read, not only its introduction
+    return {**rows[0], "raw": "", "score": 0.7} if rows else None
+
+
 async def search(query: str, *, limit: int = 6, topic: str = "general", client: Optional[httpx.AsyncClient] = None) -> Tuple[List[Row], str]:
     """(results, service used). ([], "") when no service could be reached."""
     query = " ".join(query.split())
@@ -377,4 +389,4 @@ def page_text(markup: str) -> str:
     return (f"{title}\n\n" if title else "") + "\n".join(kept)
 
 
-__all__ = ["search", "read_page", "page_text", "public_address", "tavily_key", "reset"]
+__all__ = ["search", "encyclopedia", "read_page", "page_text", "public_address", "tavily_key", "reset"]

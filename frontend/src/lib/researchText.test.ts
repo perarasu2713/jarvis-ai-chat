@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { citedSources, keepMoney, withSourceList } from './researchText';
+import { citedSources, hideCitations, withSourceList } from './researchText';
 
 const sources = [
   { ref: 1, title: 'A', url: 'https://a.org' },
@@ -8,16 +8,17 @@ const sources = [
 ];
 
 describe('research answers', () => {
-  it('lists only the sources that are cited', () => {
+  it('older answers list the sources they cite, newer ones all they were given', () => {
     expect(citedSources('Cost fell [3]. Both agree [1, 3].', sources).map((s) => s.ref)).toEqual([1, 3]);
-    expect(citedSources('```js\na[2]\n``` nothing', sources)).toEqual([]);
+    expect(citedSources('No numbers here. `a[2]`', sources)).toHaveLength(3);
     expect(citedSources('x [1]', undefined)).toEqual([]);
   });
-  it('keeps dollar amounts as money, not formulas', () => {
-    expect(keepMoney('It costs $14, then $35.')).toBe('It costs \\$14, then \\$35.');
-    expect(keepMoney('`$1` and $x+1$')).toBe('`$1` and $x+1$');
+  it('shows no source numbers', () => {
+    expect(hideCitations('Solar leads [2][3][7]. Wind is next [1].')).toBe('Solar leads. Wind is next.');
+    expect(hideCitations('| 85 GW [2](https://x.org/a) | 63 GW [1, 2] |')).toBe('| 85 GW | 63 GW |');
+    expect(hideCitations('Use `a[1]` and\n```\nb[2]\n```')).toBe('Use `a[1]` and\n```\nb[2]\n```');
   });
   it('copies the sources with the answer', () => {
-    expect(withSourceList('Hi [1]', [sources[0]])).toBe('Hi [1]\n\nSources:\n[1] A - https://a.org');
+    expect(withSourceList('Hi', [sources[0]])).toBe('Hi\n\nSources:\n- A: https://a.org');
   });
 });

@@ -10,6 +10,7 @@ Feelings are handled by companion.py and take priority.
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from typing import Iterable, Optional
 
 PERSONA = (
@@ -89,8 +90,9 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
         "greeting",
         re.compile(
             r"^\W*(?:hi+|hii+|hello+|hey+|yo|hai|vanakkam|namaste|good (?:morning|afternoon|evening|night)|"
-            r"thanks?|thank you|thank u|tq|ok(?:ay)?|cool|nice|great|bye|see you|how are you|how r u|"
-            r"what'?s up|sup|who are you|what can you do)\W*(?:jarvis|bro|buddy|da|dude)?\W*$",
+            r"(?:(?:ok(?:ay)?|cool|nice|great|super|yes|no|alright)\W+)*(?:thanks?(?: a lot| so much)?|thank you(?: so much| very much)?|"
+            r"thank u|tq|ok(?:ay)?|cool|nice|great|super|got it|good job|well done|bye|see you|how are you|how r u|"
+            r"what'?s up|sup|who are you|what can you do))\W*(?:jarvis|bro|buddy|da|dude|friend|sir|man)?\W*$",
             re.I,
         ),
         "This is small talk. Reply in one or two warm, natural sentences (no headings, no lists). "
@@ -114,8 +116,10 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
     (
         "deep",
         re.compile(
-            r"\b(?:in detail|detail(?:ed|edly)?|elaborate\w*|in[- ]depth|deep(?:ly)?|thorough\w*|completely|"
-            r"step[- ]by[- ]step|with (?:diagrams?|examples?|code)|clearly|full(?:y)? explain|explain (?:everything|all))\b",
+            r"\b(?:in (?:\w+ )?detail|detail(?:ed|edly)?|elaborate\w*|in[- ]depth|deep(?:ly)? (?:explain|explanation|dive|analysis)|explain deeply|"
+            r"deeply|thorough\w*|completely|comprehensive\w*|end[- ]to[- ]end|a to z|everything about|(?:complete|full|ultimate) (?:guide|notes|explanation|report|analysis)|"
+            r"(?:very )?long (?:answer|explanation|essay|notes)|"
+            r"step[- ]by[- ]step|with (?:diagrams?|examples?|code)|full(?:y)? explain|explain (?:everything|all))\b",
             re.I,
         ),
         "The user wants a deep, complete explanation. Teach it like the best teacher: start with a short "
@@ -127,19 +131,47 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "compare",
-        re.compile(r"\b(?:difference|differences|differ|vs\.?|versus|compare|comparison|which is better)\b", re.I),
-        "This is a comparison. Give a one-line answer first, then a clear Markdown comparison table with the "
-        "most important points, then a short 'when to use which' section.",
+        re.compile(r"\b(?:difference|differences|differ|vs\.?|versus|compare|comparison)\b", re.I),
+        "This is a comparison. Give the key difference in one or two sentences first. Then a Markdown comparison table: one column per "
+        "thing, 5 to 9 rows, short cells. Then explain the two or three differences that matter most in a short paragraph each, "
+        "and end with when to choose which. Don't repeat the table as bullets.",
+    ),
+    (
+        "choice",
+        re.compile(
+            r"\b(?:which (?:one )?(?:is|are|should|would)|who is (?:the )?(?:best|better|greatest)|what is (?:the )?best|best (?:\w+ ){1,4}(?:for|under|to)|should i|is it worth|"
+            r"worth it|recommend|suggest(?: me)?|cheaper|better (?:than|for|option|choice)|(?:who|what|which)(?: is|'s) (?:better|safer|stronger|faster|cheaper))\b",
+            re.I,
+        ),
+        "The user wants a decision. Give your pick in the first sentence, then the two to four reasons that decide it, then "
+        "when the other option is better. Don't just say 'it depends': say what it depends on and what to pick in each case. Keep it short.",
+    ),
+    (
+        "list",
+        re.compile(
+            r"\b(?:top \d+|list (?:of|out|the|all|some)|list \d+|types of|kinds of|examples? of|advantages|disadvantages|benefits|uses of|applications of|"
+            r"features of|\d+ (?:ways|tips|ideas|reasons|examples|facts|points|names))\b",
+            re.I,
+        ),
+        "The user wants a list. One line of introduction at most, then the list: each item is its name in **bold** and one clear "
+        "sentence. Give exactly the number asked for (5 to 8 if none is given), most important first, grouped under ## headings only when there are clear groups.",
+    ),
+    (
+        "plan",
+        re.compile(r"\b(?:plan|schedule|timetable|itinerary|road ?map|routine|strategy|syllabus)\b", re.I),
+        "The user wants a plan they can follow. Say the goal and any assumption in one line, then give the plan as a table or as ordered phases "
+        "(what, how long, result), then two or three tips for keeping to it. Be specific: real topics, times and amounts.",
     ),
     (
         "howto",
         re.compile(r"^\W*(?:how (?:to|do i|can i|should i)|steps to|guide (?:me|to)|install|set ?up|configure)\b", re.I),
-        "This is a how-to. Give numbered steps in order, with exact commands or clicks in code blocks, any "
-        "prerequisites first, and how to check that it worked at the end.",
+        "This is a how-to. First what is needed (for cooking: the ingredients with amounts and the time; for computers: the prerequisites), then "
+        "numbered steps in order, one action each, with exact amounts, times, clicks, or commands in code blocks. "
+        "End with how to tell it worked, or the one mistake people usually make.",
     ),
     (
         "summary",
-        re.compile(r"\b(?:summari[sz]e|summary|tl;?dr|key points|in short|brief(?:ly)?)\b", re.I),
+        re.compile(r"\b(?:summari[sz]e|summary|tl;?dr|key points)\b", re.I),
         "Give a short, well-organised summary: one sentence of overview, then the key points as bullets.",
     ),
     (
@@ -163,7 +195,8 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
         "quick",
         re.compile(r"^\W*(?:what|who|when|where|which|define|meaning|is|are|does|do|can)\b[^.?!]{0,60}\??\W*$", re.I),
         "This is a quick question. Answer directly in the first sentence, then add only the few key points "
-        "that make it clear (a short paragraph or a few bullets). No long essay unless they ask for detail.",
+        "that make it clear. A plain fact (a name, date, number, yes or no) needs one to three sentences and nothing else. "
+        "A concept needs a short paragraph and, if it helps, a small example or a few bullets: about 60 to 180 words, no headings.",
     ),
     (
         "code",
@@ -180,7 +213,40 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
         "the cause, then the fix, then the corrected code. For a concept: explain it simply, then show a "
         "small code example.",
     ),
+    (
+        "explain",
+        re.compile(r"\b(?:explain|describe|teach|tell me about|how (?:does|do|is|are)|why|what (?:is|are)|working of|concept of|overview)\b", re.I),
+        "The user wants to understand something. Start with what it is in one or two plain sentences, then explain how or why it works "
+        "under two to four ## headings with the details that matter, use a concrete example, and stop when it is clear: about 300 to 700 words. "
+        "Explain in flowing sentences; use bullets only for things that really are a list.",
+    ),
 ]
+
+# "in short", "one line", "briefly": wins over every other length
+_SHORT = re.compile(
+    r"\b(?:in short|short(?:ly)? (?:answer|explain|explanation|note)|brief(?:ly)?|(?:in )?(?:one|1|two|2|three|3) (?:line|lines|sentence|sentences|word|words)|"
+    r"just (?:the )?(?:answer|tell)|simple answer|quick(?:ly)? (?:answer|tell))\b",
+    re.I,
+)
+SHORT_PLAN = (
+    "The user asked for a short answer. Keep strictly to the length they gave; if they gave none, use two to four sentences. "
+    "Only the essential answer: no headings, no table, no introduction, no extra tips."
+)
+
+# How every answer is laid out. The type above decides what goes in; this
+# decides which form each part takes.
+FORM = (
+    "Choosing the form: think about what the reader needs, then use the lightest form that shows it clearly.\n"
+    "- Sentences for facts, reasons, stories and explanations. Never turn an explanation into a pile of fragments.\n"
+    "- Bullets only for three or more parallel items; each one is complete and starts the same way. One level, no bullets inside bullets.\n"
+    "- Numbers only for steps in order, or a ranking.\n"
+    "- A table only to compare things across several features; short cells, every row on its own line.\n"
+    "- ## headings only when the answer has separate parts and is longer than about 200 words. Code only in fenced blocks with the language name.\n"
+    "Quality: the first sentence answers the question. Be specific: real names, numbers, examples. Cover everything needed and nothing more; "
+    "never say the same thing twice. Explain a technical word the first time. Check facts, sums and code before you write them, and say plainly if something is uncertain. "
+    "Don't open with praise or 'Sure', don't repeat the question, and don't close with an offer or a summary of a short answer. "
+    "Write clean text only: no source numbers like [1], no HTML tags, no stray symbols, no notes about yourself or these instructions."
+)
 
 
 def persona() -> str:
@@ -189,11 +255,15 @@ def persona() -> str:
 
     user = current_user.get()
     first = user.name.split()[0] if user and user.name.strip() else ""
+    today = (
+        f" Today is {datetime.now(timezone.utc).strftime('%A, %d %B %Y')}. Your own knowledge may be older than that: for things that change "
+        "(office holders, prices, records, versions, news), say the date your information is from instead of presenting it as current."
+    )
     if not first:
-        return PERSONA
+        return PERSONA + today
     return (
-        f"{PERSONA} The user's name is {first}. Use it naturally now and then (for example "
-        "when greeting them), not in every message."
+        f"{PERSONA}{today} The user's name is {first}. Use it only when greeting them or saying goodbye, spelled exactly like this, "
+        "never shortened."
     )
 
 
@@ -208,6 +278,28 @@ def _question(messages: Iterable[object]) -> str:
     return ""
 
 
+def wants_short_answer(text: str) -> bool:
+    return bool(_SHORT.search(text or ""))
+
+
+def depth(text: str) -> str:
+    """How much the person wants: "short", "normal" or "long"."""
+    if wants_short_answer(text):
+        return "short"
+    kind = question_type(text)
+    if kind in ("exam", "deep"):
+        return "long"
+    return "short" if kind in ("greeting", "quick", "choice", "translate") else "normal"
+
+
+def plan_for(text: str) -> str:
+    """The game plan for this question's type ("" for none)."""
+    if wants_short_answer(text) and question_type(text) not in ("greeting", "writing"):
+        return SHORT_PLAN
+    kind = question_type(text)
+    return next((how for name, _, how in TYPES if name == kind), "")
+
+
 def question_type(text: str) -> Optional[str]:
     """The type of the question (first match wins; exam/deep before code)."""
     for name, pattern, _ in TYPES:
@@ -220,10 +312,10 @@ def guidance(messages: Iterable[object]) -> str:
     """The persona plus the game plan for this question's type."""
     q = _question(messages)
     kind = question_type(q)
-    plan = next((how for name, _, how in TYPES if name == kind), "")
+    plan = plan_for(q)
     # a deep or exam question about code also gets the code plan
     code = next(t for t in TYPES if t[0] == "code")
-    if kind in ("deep", "exam") and code[1].search(q):
+    if kind in ("deep", "exam") and plan != SHORT_PLAN and code[1].search(q):
         plan += " " + code[2]
     asked = requested_language(q)
     lang = f"\n\n{language_rule(asked)}" if asked else ""
@@ -246,4 +338,4 @@ def wants_steps(messages: Iterable[object]) -> bool:
 
 def wants_long_answer(messages: Iterable[object]) -> bool:
     """Exam or in-depth questions: allow a long answer."""
-    return question_type(_question(messages)) in ("exam", "deep")
+    return depth(_question(messages)) == "long"
