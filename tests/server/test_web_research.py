@@ -220,7 +220,7 @@ def agent(monkeypatch, *, results, answer, gap='{"searches": []}', plan=None, mo
         prompts.append(SimpleNamespace(model=name, system=system, user=msgs[1].content, count=len(msgs)))
         if "You plan web research" in system:
             yield json.dumps(plan or PLAN)
-        elif "You check research notes" in system:
+        elif "You are the fact-checker" in system:
             yield gap
         else:
             async for t in answer(name, msgs):
@@ -365,3 +365,44 @@ def test_an_owner_with_no_connected_data_gets_web_research(monkeypatch):
     app.include_router(research_router.router)
     body = TestClient(app).post("/api/research", json={"query": "q", "history": [{"role": "user", "content": "x"}]}).text
     assert "web:q:1" in body
+
+
+# ── cross-checking (from the user's live test: "85 GW of solar", really 180.54 GW) ──
+
+
+BLOG = row("India Solar Growth 2026: Key Insights", "https://greenearth.news/article/solar", "India's total installed solar capacity reached 85 GW by October 2026.",
+           raw="India's total installed solar capacity reached 85 GW by October 2026. " * 15, score=0.95)
+MNRE = row("Physical Achievements", "https://mnre.gov.in/physical-achievements", "Solar power cumulative installed capacity 180.54 GW as on 30.11.2026.",
+           raw="Solar power installed capacity in India, cumulative: 180.54 GW as on 30.11.2026. Wind power 59.77 GW. " * 10, score=0.6)
+
+
+@pytest.mark.parametrize("checker", ['{"searches": ["MNRE installed solar capacity India November 2026"]}', '{"searches": []}'])
+def test_figures_from_small_websites_are_checked_with_an_official_source(monkeypatch, checker):
+    """Also when the checking model says it is happy with the notes."""
+    async def answer(name, msgs):
+        yield "India has 180.54 GW of solar [2]."
+
+    got = agent(monkeypatch, results=lambda q: [MNRE] if "MNRE" in q or "official" in q else [BLOG], answer=answer, gap=checker,
+                plan={"question": "Solar capacity in India", "searches": ["India installed solar capacity 2026"]})
+    assert len(got.searched) == 2
+    write = got.prompts[-1]
+    assert "(greenearth.news, general website)" in write.user and "(mnre.gov.in, official)" in write.user and "180.54 GW" in write.user
+    assert "leave the outlier out" in write.system and got.final == "India has 180.54 GW of solar [2]."
+
+
+def test_no_extra_search_when_an_official_source_is_already_there(monkeypatch):
+    async def answer(name, msgs):
+        yield "India has 180.54 GW of solar [1]."
+
+    got = agent(monkeypatch, results=lambda q: [MNRE], answer=answer, plan={"searches": ["MNRE solar capacity India"]})
+    assert len(got.searched) == 1
+
+
+def test_official_and_newer_pages_come_first_and_reprints_count_once():
+    a = row("India’s wind power capacity poised to surge to 63 GW by 2026", "https://ddnews.gov.in/a", query="q", rank=1, found=1, score=0.6)
+    b = row("India’s wind power capacity poised to surge to 63 GW by 2026-27 | REVE News", "https://evwind.es/b", query="q", rank=0, found=1, score=0.7)
+    c = row("Solar and wind in 2023", "https://old.com/c", query="q", rank=0, found=1, score=0.7, date="2023-01-01")
+    d = row("Solar and wind this year", "https://new.com/d", query="q", rank=0, found=1, score=0.7, date="2026-12-01")
+    got = [r["url"] for r in web_research.choose([c, b, d, a])]
+    assert got == ["https://ddnews.gov.in/a", "https://new.com/d", "https://old.com/c"]
+    assert [web_research.kind_of(u) for u in ("https://pib.gov.in/x", "https://www.iea.org/x", "https://en.wikipedia.org/x", "https://gov.example.com/x")] == ["official", "official", "established", "general website"]

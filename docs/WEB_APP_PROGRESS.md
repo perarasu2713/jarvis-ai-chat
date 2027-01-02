@@ -649,3 +649,12 @@ Found in the user's log: "live search wasn't available" (DuckDuckGo refuses clou
 - An owner who connected no data of their own gets web research on the laptop too.
 - **All chats:** refreshing within about a second of an answer finishing no longer loses it.
 - Tests: server 875 passed (2 need internet), frontend 204, browser run on the cloud build 13/13 with stand-in services. Not proven here: real Tavily and real Gemini.
+
+## v27: research figures are cross-checked
+
+Found in the first live test: the answer said India has 85 GW of solar, from one small website. The ministry's figure is 180.54 GW (30 November 2026).
+
+- Planning: when figures, prices, dates or rules matter, one search names the primary source (for example "MNRE cumulative installed solar and wind capacity").
+- A fact-checking step after the first pages: anything important from a single, general or old page needs a confirming search (up to 3 searches, 5 more pages). If the model asks for none and no official page was read, one official search is made anyway.
+- Sources are marked official, established or general website for the writer: official and newest wins, outliers are left out, and a figure only a general website gives can't be a headline figure.
+- Official websites and newer pages rank higher; a reprint of the same article isn't a second source.

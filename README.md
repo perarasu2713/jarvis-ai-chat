@@ -144,7 +144,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
 - **Plans** three to five precise searches, using the conversation so follow-up questions work.
 - **Filters** out results that aren't about the topic, and favours official and trusted websites.
 - **Reads the pages,** not just the search summaries, and keeps the passages that matter.
-- **Looks for gaps** and searches once more if something important is missing.
+- **Cross-checks** key figures with an official or second source, and searches again for anything missing.
 - **Cites its sources** with numbered links and a source list.
 - **Checks its figures.** A number credited to the wrong source is corrected, and one that no source contains is pointed out.
 
@@ -230,9 +230,9 @@ flowchart LR
     P --> S[Search<br>in parallel]
     S --> F[Drop off-topic<br>results]
     F --> R[Read pages from<br>different websites]
-    R --> G{Anything<br>missing?}
-    G -->|Yes, once| S
-    G -->|No| W[Write with<br>numbered sources]
+    R --> G{Confirmed by an<br>official source?}
+    G -->|Not yet| S
+    G -->|Yes| W[Write with<br>numbered sources]
     W --> C[Check figures<br>against the sources]
 ```
 

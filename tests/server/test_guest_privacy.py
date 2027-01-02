@@ -102,7 +102,7 @@ def test_guest_research_uses_the_web_not_the_owners_data(monkeypatch):
         system = msgs[0].content
         if "You plan web research" in system:
             yield '{"question": "solar or wind?", "searches": ["solar cost india", "wind cost india"]}'
-        elif "You check research notes" in system:
+        elif "You are the fact-checker" in system:
             yield '{"searches": []}'
         else:
             assert "[1] Solar" in msgs[1].content

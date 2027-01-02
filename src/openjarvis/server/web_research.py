@@ -11,7 +11,8 @@ How it works:
   2. Search all of them at once and drop results that aren't about the topic.
   3. Read the best pages, from different websites, and keep the passages that
      bear on the question.
-  4. Check what is still missing and search once more for it.
+  4. Cross-check: confirm the figures the answer will rest on with an official
+     or second source, and look for what is still missing.
   5. Write the answer from those passages, citing them.
   6. Check the citations: numbers of sources that don't exist are removed, and
      a figure credited to the wrong source is moved to the one that has it.
@@ -48,23 +49,33 @@ PLAN_RULES = (
     '"it", "that" or "the second one"), then write the web searches that would answer it.\n'
     "- 3 to 5 searches, each covering a different part: for a comparison, each side plus a direct comparison; for a topic, the key facts, the latest "
     "figures, and expert explanation. A simple question needs only 2 or 3.\n"
+    "- If the answer rests on figures, prices, dates, rules or versions, one search must go to the primary source BY NAME (the ministry, regulator, "
+    'standards body, company or project that publishes them), for example "MNRE cumulative installed solar and wind capacity {month}".\n'
     "- Write full, specific phrases that can't be mistaken for a company or product name: \"deep neural network vs shallow neural network differences\", "
     'not "deep vs shallow".\n'
     "- Add the year only where the newest figures matter. Search in English unless the topic is local to another language.\n"
     'Reply with JSON only: {{"question": "<the full question in the user\'s own language, understandable without the conversation>", '
     '"searches": [{{"q": "<search>", "type": "general" or "news"}}]}}. Use "news" only for recent events.'
 )
-GAP_RULES = (
-    "You check research notes before an answer is written. Today is {today}. Given the question and the notes, decide whether something important to the "
-    "answer is missing, out of date, or only in one weak source. Reply with JSON only: "
-    '{{"searches": ["<up to 2 precise new web searches>"]}}, or {{"searches": []}} if the notes are enough. Don\'t repeat the earlier searches.'
+CHECK_RULES = (
+    "You are the fact-checker for a research team. Today is {today}. Each note says what kind of website it is from. Before the answer is written:\n"
+    "1. Find the figures, dates and claims the answer will rest on. Any that come from only one website, from a general or company website, or that look "
+    "old or differ between notes MUST be confirmed: write a search that would find the official or primary source for it, naming that body and the newest "
+    "month or year. Assume a figure on a small website is wrong until an official or major source agrees.\n"
+    "2. If a part of the question isn't covered, write a search for it.\n"
+    'Reply with JSON only: {{"searches": ["<up to 3 precise new web searches, most important first>"]}}. Use {{"searches": []}} only if official or several '
+    "independent sources already agree on everything important. Don't repeat the earlier searches."
 )
 ANSWER_RULES = (
     "You are Jarvis, writing a researched answer. Today is {today}. Below are passages from web pages, numbered by source.\n"
     "ACCURACY\n"
     "- Base the answer on the passages. Put the source number right after each statement it supports, like [1] or [2][5]. Every figure, date, price and "
     "named finding needs one, and only cite a source whose passage really says it.\n"
-    "- Prefer the newest and most official figures, and say what date or year they are for. If sources disagree, give both and say so.\n"
+    "- Each source is marked official, established, or general website. Compare the figures across sources before you write. Where they differ, use the "
+    "official and newest one, with its date, and leave the outlier out (an older figure may be shown as the past value). Only when two trustworthy sources "
+    "really disagree, give both and say so.\n"
+    "- A figure that only a general website gives must not be a headline figure: leave it out, or say who claims it.\n"
+    "- Don't mix up a target, a forecast and an actual value, or a yearly addition and a total.\n"
     "- You may add well-known background without a number. If something important wasn't found, say so in one short sentence. Never guess a figure.\n"
     "FORM\n"
     "- Answer in the language of the question. Start with the direct answer in one to three sentences.\n"
@@ -127,6 +138,7 @@ def relevant(row: Dict[str, Any], query: str, question: str) -> bool:
 _WEAK = re.compile(
     r"(^|\.)(pinterest|facebook|instagram|tiktok|quora|x|twitter|youtube|youtu|scribd|brainly|chegg|coursehero|slideshare|linkedin)\.[a-z.]+$"
 )
+_OFFICIAL = re.compile(r"(\.gov(\.[a-z]{2})?|\.nic\.in|\.gouv\.[a-z]{2}|\.mil|\.int|\.europa\.eu|(^|\.)(who\.int|un\.org|worldbank\.org|imf\.org|oecd\.org|iea\.org|irena\.org))$")
 _STRONG = re.compile(
     r"(\.gov(\.[a-z]{2})?|\.nic\.in|\.edu(\.[a-z]{2})?|\.ac\.[a-z]{2}|\.int|(^|\.)(wikipedia|nature|sciencedirect|springer|ieee|arxiv|nih|who|britannica|"
     r"reuters|bbc|apnews|thehindu|iea|irena|worldbank|imf|oecd|un|mozilla|python|microsoft|ibm|mit|stanford))(\.[a-z.]+)?$"
@@ -135,6 +147,27 @@ _STRONG = re.compile(
 
 def site(url: str) -> str:
     return (urlsplit(url).hostname or "").removeprefix("www.")
+
+
+def kind_of(url: str) -> str:
+    host = site(url)
+    return "official" if _OFFICIAL.search(host) else "established" if _STRONG.search(host) else "general website"
+
+
+def age(row: Dict[str, Any]) -> int:
+    """Years since the page was published, as far as its date or title says."""
+    now = datetime.now(timezone.utc).year
+    m = re.match(r"(20\d\d)", row.get("date") or "") or re.search(r"(?<!\d)(20\d\d)(?!\d)", row["title"])
+    return max(0, now - 1 - int(m.group(1))) if m else 0
+
+
+def same_story(a: str, b: str) -> bool:
+    """One article republished by two websites isn't two sources."""
+    x, y = set(words(re.split(r" [|–-] ", a)[0])), set(words(re.split(r" [|–-] ", b)[0]))
+    return len(x) >= 5 and len(y) >= 5 and len(x & y) / len(x | y) >= 0.75
+
+
+_MEASURED = re.compile(r"(?:[₹$€£]|rs\.?\s?)\s?\d|\d[\d,.]*\s?(?:%|per ?cent|[kmgt]wh?\b|crore|lakh|million|billion|trillion|tonnes?|km|usd|inr)", re.I)
 
 
 def _same_page(url: str) -> str:
@@ -149,7 +182,8 @@ def choose(rows: Sequence[Dict[str, Any]], taken: Iterable[str] = (), limit: int
         host = site(r["url"])
         s = r["score"] if r.get("score") is not None else 0.55
         s += 0.12 * (r.get("found", 1) - 1) - 0.04 * r.get("rank", 0)
-        s += 0.15 if _STRONG.search(host) else 0.0
+        s += 0.3 if _OFFICIAL.search(host) else 0.15 if _STRONG.search(host) else 0.0
+        s -= min(0.25, 0.08 * age(r))
         s -= 0.45 if _WEAK.search(host) else 0.0
         s += 0.08 if len(r.get("raw") or "") > 800 else 0.0
         return s
@@ -163,7 +197,7 @@ def choose(rows: Sequence[Dict[str, Any]], taken: Iterable[str] = (), limit: int
     firsts = [by_query.setdefault(r["query"], r) for r in ordered if r["query"] not in by_query]
     for r in firsts + ordered:
         host = site(r["url"])
-        if r in out or per_site.get(host, 0) >= MAX_PER_SITE:
+        if r in out or per_site.get(host, 0) >= MAX_PER_SITE or any(same_story(r["title"], o["title"]) for o in out):
             continue
         per_site[host] = per_site.get(host, 0) + 1
         out.append(r)
@@ -409,6 +443,7 @@ async def run(
 
     started = time.monotonic()
     today = datetime.now(timezone.utc).strftime("%d %B %Y")
+    month = datetime.now(timezone.utc).strftime("%B %Y")
     avail = await fb.availability()
     models = fb.plan(model, fb.chat_chain(), avail)
     if not models:
@@ -428,7 +463,7 @@ async def run(
     # 1. plan
     past = _history(history)
     prompt = (f"CONVERSATION SO FAR:\n{past}\n\n" if past else "") + f"QUESTION: {question}"
-    full, searches = parse_plan(await ask(PLAN_RULES.format(today=today), prompt, 15), question)
+    full, searches = parse_plan(await ask(PLAN_RULES.format(today=today, month=month), prompt, 15), question)
     if not searches:
         searches = [(" ".join(full.split())[:200], "general")]
 
@@ -471,6 +506,8 @@ async def run(
             # 3. read
             now = {q for q, _ in queries}
             fresh = [r for k, r in pool.items() if k not in used and r["query"] in now]
+            have = [s["title"] for s in sources]
+            fresh = [r for r in fresh if not any(same_story(r["title"], t) for t in have)]
             chosen = choose(fresh, [site(s["url"]) for s in sources], page_limit)
             if not chosen:
                 return
@@ -508,15 +545,22 @@ async def run(
         async for event in round_of(searches, MAX_PAGES - 2):
             yield event
 
-        # 4. what is missing?
+        # 4. cross-check, and fill what is missing
         if evidence and time.monotonic() - started < SECOND_ROUND_BEFORE:
-            notes = "\n\n".join(f"[{s['ref']}] {s['title']} ({s['source']})\n{e[:1300]}" for s, e in zip(sources, evidence))
+            notes = "\n\n".join(
+                f"[{s['ref']}] {s['title']} ({s['source']}, {kind_of(s['url'])}{', ' + s['date'] if s['date'] else ''})\n{e[:1600]}"
+                for s, e in zip(sources, evidence)
+            )
             prompt = f"QUESTION: {full}\n\nEARLIER SEARCHES: {'; '.join(q for q, _ in searches)}\n\nNOTES:\n\n{notes}"
-            _, more = parse_plan(await ask(GAP_RULES.format(today=today), prompt, 12), full, 2)
+            _, more = parse_plan(await ask(CHECK_RULES.format(today=today), prompt, 12), full, 3)
             asked = {q.lower() for q, _ in searches}
             more = [m for m in more if m[0].lower() not in asked]
+            official = any(kind_of(s["url"]) == "official" for s in sources)
+            if not more and not official and any(_MEASURED.search(e) for e in evidence):
+                # never rest figures on unofficial pages without looking once
+                more = [(f"{' '.join(full.split())[:130]} official statistics {month}", "general")]
             if more:
-                async for event in round_of(more, 3):
+                async for event in round_of(more, 5):
                     yield event
 
     # 5. write
@@ -526,7 +570,8 @@ async def run(
         if full.strip() != question.strip():
             prompt += f"\n(The user's own words: {question})"
         prompt += "\n\nPASSAGES FROM THE WEB:\n\n" + "\n\n".join(
-            f"[{s['ref']}] {s['title']} ({s['source']}{', ' + s['date'] if s['date'] else ''})\n{e}" for s, e in zip(sources, evidence)
+            f"[{s['ref']}] {s['title']} ({s['source']}, {kind_of(s['url'])}{', ' + s['date'] if s['date'] else ''})\n{e}"
+            for s, e in zip(sources, evidence)
         )
     else:
         logger.warning("research found nothing usable (a search service answered: %s)", reached)
