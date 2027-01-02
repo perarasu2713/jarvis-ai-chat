@@ -1,366 +1,640 @@
 <div align="center">
 
-# ⚡ PERARASU M
+# Jarvis AI
 
-### AI Developer &nbsp;/&nbsp; Full-Stack Engineer
+### A multilingual AI assistant that talks, reads your files and whole project folders, draws pictures and researches the web, all in one chat.
 
-*Beyond code. Into intelligence.*
+<p>
+  <a href="https://jarvis-ai-chat-k4q8.onrender.com"><img src="https://img.shields.io/badge/Open%20the%20live%20demo-3B5BDB?style=for-the-badge" alt="Open the live demo"></a>
+  <a href="#-getting-started"><img src="https://img.shields.io/badge/Run%20it%20yourself-0B7285?style=for-the-badge" alt="Run it yourself"></a>
+  <a href="#-architecture"><img src="https://img.shields.io/badge/See%20how%20it%20works-5F3DC4?style=for-the-badge" alt="See how it works"></a>
+</p>
 
-**An interactive 3D portfolio with real-time WebGL, scroll-driven animation and a glass-and-crimson design, built from scratch to show how I think, build and ship.**
+<p>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/languages-9%20spoken-D6336C?style=flat-square" alt="languages 9 spoken">
+  <img src="https://img.shields.io/badge/tests-1000%2B-2F9E44?style=flat-square" alt="tests 1000+">
+  <img src="https://img.shields.io/badge/hosting%20cost-free-2F9E44?style=flat-square" alt="hosting cost free">
+  <img src="https://img.shields.io/badge/license-Apache%202.0-1971C2?style=flat-square" alt="license Apache 2.0">
+</p>
 
-<br/>
+<a href="https://jarvis-ai-chat-k4q8.onrender.com"><img src="docs/screenshots/home-dark.png" alt="Jarvis home screen in the dark theme" width="100%"></a>
 
-[![Live Portfolio](https://img.shields.io/badge/🌐_LIVE_PORTFOLIO-perarasu--portfolio.vercel.app-ff2a3b?style=for-the-badge&labelColor=0a0a0f)](https://perarasu-portfolio.vercel.app)
-[![Resume](https://img.shields.io/badge/📄_RESUME-View_PDF-a31515?style=for-the-badge&labelColor=0a0a0f)](public/Perarasu_M_Resume.pdf)
-
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Perarasu_M-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/perarasu-m-9156b7309)
-[![GitHub](https://img.shields.io/badge/GitHub-perarasu2713-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/perarasu2713)
-[![Email](https://img.shields.io/badge/Email-arasumnps2005@gmail.com-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:arasumnps2005@gmail.com)
-
-<br/>
-
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Three.js](https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white)
-![GSAP](https://img.shields.io/badge/GSAP-88CE02?style=for-the-badge&logo=greensock&logoColor=black)
-![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
+<sub>Live at <a href="https://jarvis-ai-chat-k4q8.onrender.com"><b>jarvis-ai-chat-k4q8.onrender.com</b></a>. Create a free account or continue with Google.</sub>
 
 </div>
 
-<!-- Tip: add a screenshot or GIF of the site at docs/preview.png and show it here with:
-<p align="center"><img src="docs/preview.png" alt="Portfolio preview" width="900"/></p> -->
+---
+
+## 📌 Contents
+
+| Explore | Build | Details |
+|---|---|---|
+| [Overview](#-overview) | [Architecture](#-architecture) | [Engineering highlights](#-engineering-highlights) |
+| [Screenshots](#-screenshots) | [Tech stack](#-tech-stack) | [Security and privacy](#-security-and-privacy) |
+| [Features](#-features) | [Getting started](#-getting-started) | [Testing](#-testing) |
+| [Try these prompts](#-try-these-prompts) | [Deploy to the cloud](#-deploy-to-the-cloud) | [Build timeline](#-build-timeline) |
 
 ---
 
-## 📑 Table of Contents
+## 💡 Overview
 
-- [About Me](#-about-me)
-- [What Makes This Portfolio Special](#-what-makes-this-portfolio-special)
-- [Portfolio Sections](#-portfolio-sections)
-- [Featured Work](#-featured-work)
-- [Experience](#-experience)
-- [Education](#-education)
-- [Certifications & Achievements](#-certifications--achievements)
-- [Technical Skills](#-technical-skills)
-- [Tech Stack of This Website](#-tech-stack-of-this-website)
-- [Project Structure](#-project-structure)
-- [Run It Locally](#-run-it-locally)
-- [Customize It](#-customize-it)
-- [Deploy](#-deploy)
-- [Contact](#-contact)
+Most chatbots answer typed questions in English and lose track of your files when the topic changes. Jarvis is a full web app built to behave more like a real assistant.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><h3>🎤 Speaks 9 languages</h3>Ask aloud in Tamil, Hindi, Telugu, Malayalam and more. Jarvis answers in the same language, in a natural voice.</td>
+    <td width="33%" valign="top"><h3>📁 Understands whole projects</h3>Attach a folder with thousands of files as one item, then ask follow-up questions about it.</td>
+    <td width="33%" valign="top"><h3>🎨 Draws and checks pictures</h3>Describe a picture in any words. Jarvis plans it, draws it with FLUX.2, and checks the result against your request.</td>
+  </tr>
+  <tr>
+    <td valign="top"><h3>🔎 Researches the web</h3>Deep Research plans its own searches, reads the results and writes an answer with sources.</td>
+    <td valign="top"><h3>🔁 Switches models by itself</h3>If one free model fails or runs out of quota, the next continues the same answer.</td>
+    <td valign="top"><h3>🔐 Keeps accounts separate</h3>Each person has their own account, chats, files and pictures, saved and restored on any device.</td>
+  </tr>
+</table>
+
+**The whole live app runs on free plans,** from the language models to the server and database.
 
 ---
 
-## 👨‍💻 About Me
+## 📸 Screenshots
 
-I'm a **B.Tech Information Technology student in Chennai** who builds intelligent, real-world software, from real-time computer vision systems to full-stack web applications. I work mainly with **Python, Flask, React and Node.js**, and I have solved **1,000+ coding problems on SkillRack**.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/chat-dark.png" alt="Structured answer with headings, a table and code"></td>
+    <td width="50%"><img src="docs/screenshots/folder-dark.png" alt="Answering questions about a whole project folder"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Answers shaped to the question</b><br>Headings, tables and code with copy buttons</td>
+    <td align="center"><b>Whole folders as one item</b><br>Ask about the project, then go deeper</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/voice-languages.png" alt="Choosing the speaking language"></td>
+    <td width="50%"><img src="docs/screenshots/chat-light.png" alt="Chat in the light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Voice in 9 languages</b><br>Detected automatically, or pick one</td>
+    <td align="center"><b>Light and dark themes</b><br>Follows your system setting</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/login.png" alt="Sign in with email or Google"></td>
+    <td width="50%"><img src="docs/screenshots/register.png" alt="Create an account"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Sign in</b><br>Email and password, or Continue with Google</td>
+    <td align="center"><b>Create an account</b><br>Live password checks</td>
+  </tr>
+</table>
 
-I'm now going deeper into **LLMs, Retrieval-Augmented Generation (RAG), AI agents and parameter-efficient fine-tuning (LoRA / QLoRA)**. I like turning ideas into reliable, scalable products that solve actual problems, and I'm looking for opportunities to build them.
+---
 
-| | |
+## ✨ Features
+
+### 💬 Chat that fits the question
+
+- **The answer's shape follows the question.** A greeting gets one warm line, "explain for 13 marks" gets a full exam answer, and "difference between" gets a comparison table.
+- **Code answers are complete:** runnable code, an explanation, a dry run and the complexity.
+- **Steps only where they help.** Recipes and installation guides get numbered steps. Concepts are explained by topic.
+- **Replies in your language,** including Tanglish and Hinglish.
+- **Exact arithmetic.** Plain calculations are computed by the server, because language models get large multiplications wrong.
+- **Rich formatting:** Markdown, tables, syntax highlighting and LaTeX maths.
+
+### 🎤 Voice in 9 languages
+
+<p>
+  <img src="https://img.shields.io/badge/English-364FC7?style=flat-square" alt="English">
+  <img src="https://img.shields.io/badge/%E0%AE%A4%E0%AE%AE%E0%AE%BF%E0%AE%B4%E0%AF%8D%20Tamil-C92A2A?style=flat-square" alt="தமிழ் Tamil">
+  <img src="https://img.shields.io/badge/%E0%A4%B9%E0%A4%BF%E0%A4%A8%E0%A5%8D%E0%A4%A6%E0%A5%80%20Hindi-E8590C?style=flat-square" alt="हिन्दी Hindi">
+  <img src="https://img.shields.io/badge/%E0%B4%AE%E0%B4%B2%E0%B4%AF%E0%B4%BE%E0%B4%B3%E0%B4%82%20Malayalam-2B8A3E?style=flat-square" alt="മലയാളം Malayalam">
+  <img src="https://img.shields.io/badge/%E0%B0%A4%E0%B1%86%E0%B0%B2%E0%B1%81%E0%B0%97%E0%B1%81%20Telugu-0B7285?style=flat-square" alt="తెలుగు Telugu">
+  <img src="https://img.shields.io/badge/%E0%B2%95%E0%B2%A8%E0%B3%8D%E0%B2%A8%E0%B2%A1%20Kannada-A61E4D?style=flat-square" alt="ಕನ್ನಡ Kannada">
+  <img src="https://img.shields.io/badge/%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE%20Bengali-5F3DC4?style=flat-square" alt="বাংলা Bengali">
+  <img src="https://img.shields.io/badge/%E0%A4%AE%E0%A4%B0%E0%A4%BE%E0%A4%A0%E0%A5%80%20Marathi-D9480F?style=flat-square" alt="मराठी Marathi">
+  <img src="https://img.shields.io/badge/%E0%AA%97%E0%AB%81%E0%AA%9C%E0%AA%B0%E0%AA%BE%E0%AA%A4%E0%AB%80%20Gujarati-1864AB?style=flat-square" alt="ગુજરાતી Gujarati">
+</p>
+
+- **Gemini speech-to-text** writes each language in its own script.
+- **Natural neural voices** from Edge TTS, with gTTS and the browser's own voice as backups.
+- **Speaks only when spoken to.** Typed questions stay silent, and mic questions are answered aloud.
+- **Made for listening:** short spoken paragraphs, and code is never read aloud.
+
+### 📁 Files, photos and whole folders
+
+- **Many formats:** PDF, Word, PowerPoint, Excel, OpenDocument, EPUB, CSV, JSON, notebooks, source code, web pages, ZIP archives and photos.
+- **Whole folders as one item,** up to 6,000 files. `node_modules`, build output and binaries are skipped.
+- **Accurate follow-ups.** Questions stay on the files the last answer used. Naming a file or folder switches to it.
+- **General questions stay general.** "What is TCP?" never drags your project into the answer.
+- **Real counts.** Jarvis reports exact file numbers and says what was skipped.
+
+### 🎨 Picture generation
+
+- **Ask naturally,** in any language: *"draw a dragon over Chennai at sunset, wide"*.
+- **Gemini plans the picture.** It keeps every colour, count, position and piece of text, and picks the shape and number of pictures.
+- **FLUX.2 draws it,** with automatic backups when a daily limit runs out.
+- **Gemini checks the result.** A weak match is redrawn once, with the missing details stressed.
+- **Edit by talking:** "make it blue", "add a hat", "now at night".
+
+### 🔎 Deep Research
+
+- Plans two or three web searches, each covering a different part of the question.
+- Reads the results, then writes one answer that cites its sources.
+
+### 👤 Accounts that follow you
+
+- Sign up with email and password, or use **Continue with Google**.
+- **Reset a forgotten password** with a 6-digit code sent by email.
+- Chats, files and pictures are kept in the database, so they come back on any device and after a server restart.
+- A welcome by name on the first sign-in of each day.
+
+---
+
+## 🪄 Try these prompts
+
+Open the **[live demo](https://jarvis-ai-chat-k4q8.onrender.com)** and paste one in:
+
+| Ask | What you get |
 |---|---|
-| 🎯 **Focus areas** | AI & Computer Vision · Generative AI & Agents · Full-Stack & Backend |
-| 📍 **Based in** | Chennai, Tamil Nadu, India |
-| 🎓 **Studying** | B.Tech Information Technology, St. Joseph's College of Engineering (2023 – 2027) |
-| 🌱 **Learning now** | Hugging Face Transformers · SFT · PEFT · LoRA · QLoRA |
-| 📫 **Open to** | Internships, full-time roles and project collaborations |
+| `explain polymorphism in java` | An explanation by topic, with an example |
+| `explain DBMS normalization for 13 marks` | A full exam-style answer with headings |
+| 🎤 `பைத்தான் என்றால் என்ன?` | An answer in Tamil, spoken aloud |
+| 📁 Attach a project, then `what is this folder about?` | Its purpose, structure and how the code works |
+| `now explain the login code` | A follow-up on the same project |
+| `generate a picture of a lighthouse at night, wide` | A FLUX.2 picture to open or download |
+| `make it look like a watercolour painting` | The same scene in a new style |
+| 🔎 Deep Research: `compare solar and wind power in India` | A researched answer with web sources |
 
 ---
 
-## ✨ What Makes This Portfolio Special
+## 🔭 Architecture
 
-This is not a static template page. Every section has its own interaction, and everything runs in the browser.
+```mermaid
+flowchart TB
+    U([Visitor on phone or laptop]) -->|HTTPS| FE
 
-| Feature | Details |
-|---|---|
-| 🌌 **3D starfield background** | A custom WebGL particle field that travels forward as you scroll, reacts to the cursor and sends shockwaves on click. |
-| 🔮 **Glass-shard hero** | The hero portrait is cut into glass shards in Three.js. They tilt toward your cursor, can be dragged, and fly apart as you scroll away. |
-| 🃏 **3D project and certificate cards** | Projects live in a scroll-scrubbed WebGL scene. Certificates burst out from the centre. Each opens a detail popup. |
-| 🧩 **Click-to-learn tech stack** | 27 technology cards. Click any one to open a large popup explaining *what it is*, *why it's used*, its *real-world impact* and *how I use it*. |
-| 🕰️ **Experience timeline** | A glowing line draws itself as you scroll, and each internship is scanned into view by a light bar. |
-| 🪞 **Magical About reveal** | The portrait materialises out of light with ring bursts, with my education timeline below it. |
-| ⚡ **Glitch countdown loader** | A progressive 0 → 100 loading screen with a glitch effect and my signature line. |
-| ✉️ **Working contact form** | Powered by Formspree. Messages land straight in my inbox with the visitor set as the reply-to. |
-| 📄 **Resume built in** | One button opens the resume in a new tab, another downloads it to the visitor's device. |
-| ⌨️ **Accessible popups** | Focus trapping, Esc to close, arrow keys to navigate, scroll lock and reduced-motion support. |
-| 📱 **Fully responsive** | Designed for large monitors, laptops, tablets and phones. |
-| ✨ **Spark cursor** | A custom lightning and spark trail follows the mouse on desktop. |
+    subgraph APP[Docker container on Render]
+        FE[React and TypeScript chat page] --> API[FastAPI server]
+        API --> SEC[Accounts, sessions and fair-use limits]
+        API --> STYLE[Answer shaping and language]
+        API --> FILES[File and folder engine with BM25 search]
+        API --> PIC[Picture planner and checker]
+        API --> VOICE[Speech in and out]
+        API --> WEB[Deep Research]
+    end
 
----
-
-## 🧭 Portfolio Sections
-
-```text
-Loader ➜ Hero ➜ Stats ➜ Projects ➜ About ➜ Experience ➜ Certificates ➜ Services ➜ Skills & Tech Stack ➜ Contact ➜ Footer
+    SEC --> DB[(Neon PostgreSQL)]
+    FILES --> DB
+    PIC --> DB
+    SEC --> MAIL[Gmail through Google Apps Script]
+    SEC --> GOOGLE[Google sign-in]
+    STYLE --> CHAIN{{Model chain}}
+    FILES --> CHAIN
+    WEB --> CHAIN
+    WEB --> DDG[Web search]
+    CHAIN --> G[Google Gemini]
+    CHAIN --> N[NVIDIA NIM]
+    PIC --> CF[Cloudflare Workers AI, FLUX.2]
+    VOICE --> TTS[Gemini speech-to-text, Edge TTS]
 ```
 
-| Section | What you'll find |
-|---|---|
-| **Hero** | My name, role, tagline and buttons to explore my work, get in touch or open my resume. |
-| **Stats** | Animated counters for projects built, technologies used and services offered. |
-| **Projects** | A 3D scroll scene of my work. Click a card for a full description, tech tags and links. |
-| **About** | My story, focus areas, technologies, portrait and education timeline. |
-| **Experience** | A scroll-drawn timeline of my internships with responsibilities and skills used. |
-| **Certificates** | Certification cards that burst into view, each with a *View Certificate* button that opens the real certificate. |
-| **Services** | What I can build for you, with starting prices in INR. |
-| **Skills & Tech Stack** | Skill cards plus 27 clickable technology cards with detailed popups. |
-| **Contact** | A message form, direct email and a WhatsApp shortcut. |
+### How an answer survives a model failure
 
----
+```mermaid
+sequenceDiagram
+    actor User
+    participant J as Jarvis
+    participant G as Gemini
+    participant N as NVIDIA NIM
+    User->>J: Asks a question
+    J->>G: Sends the prompt
+    G-->>J: Streams the first half
+    G--xJ: Quota runs out
+    J->>N: Sends the question and the half-written answer
+    N-->>J: Continues from the same sentence
+    J-->>User: Shows one continuous answer
+```
 
-## 🚀 Featured Work
-
-### 🚗 NextGen Drive Monitor: Real-Time Driver Drowsiness Detection
-> *A driver monitoring system that alerts before an accident happens.*
-
-Tracks eye closure, blinking and yawning in real time using **MediaPipe Face Mesh** with **Eye Aspect Ratio (EAR)** and **Mouth Aspect Ratio (MAR)**.
-
-- 🔊 Voice announcements and audio alarms for drowsiness alerts
-- 📊 Flask dashboard with live camera monitoring, detection statistics and SQLite session history
-- 📍 GPS tracking with **Telegram emergency notifications** and a **Gmail SMTP fallback**
-- 👥 Emergency contact management, alert history and CSV-based monitoring data
-
-**Tech:** `Python` `OpenCV` `MediaPipe` `Flask` `SQLite` `JavaScript` `Telegram Bot API` `SMTP`
-
----
-
-### 💰 Smart Personal Finance Tracker (MERN Stack)
-> *A full-stack app that turns spending into insight.*
-
-A finance application to track income, expenses and spending patterns.
-
-- 📈 Responsive **React** dashboard with interactive **Chart.js** summaries and expense breakdowns
-- 🔌 REST APIs built with **Node.js** and **Express.js**
-- 🗄️ **MongoDB** for user and transaction data
-- 🔐 **JWT authentication** and personalised spending insights
-
-**Tech:** `React.js` `Node.js` `Express.js` `MongoDB` `Chart.js` `JWT` `REST APIs`
-
-> 🔗 Find the source code for my projects on my [GitHub profile](https://github.com/perarasu2713).
-
----
-
-## 💼 Experience
-
-### Web Development Intern: SkillCraft Technology *(Online)* &nbsp;·&nbsp; Dec 2025
-- Built responsive web interfaces with HTML, CSS and JavaScript, focusing on usability, visual consistency and cross-device compatibility.
-- Designed webpage layouts and reusable UI components that improved maintainability and reduced code duplication.
-- Worked on frontend performance improvements for a smoother user experience.
-
-### Python for Data Science Intern: BIG-SI-BUCKS Innovation Pvt. Ltd. &nbsp;·&nbsp; Jun 2025
-- Used Pandas, NumPy and Matplotlib to preprocess, analyse and visualise real-world datasets.
-- Cleaned data, handled missing values and manipulated structured data.
-- Applied numerical operations and visualisations to uncover patterns, trends and analytical insights.
-
----
-
-## 🎓 Education
-
-| Institution | Programme | Years | Score |
-|---|---|---|---|
-| **St. Joseph's College of Engineering**, Chennai | B.Tech Information Technology | 2023 – 2027 | CGPA **8.19** |
-| **Senthil Matric Higher Secondary School**, Dharmapuri | Higher Secondary Education | 2021 – 2023 | **88%** |
-
----
-
-## 🏆 Certifications & Achievements
-
-**Achievements**
-- 🥇 Solved **1,000+ coding problems** on SkillRack
-- 🏆 Won the **Application Development** event at VISION2WEB 2026
-- 🎖️ Earned the **NPTEL Elite** certification in Mobile VR and AI
-
-**Certifications**
-- Mobile Virtual Reality and Artificial Intelligence: **NPTEL** (Elite)
-- Securing MongoDB Self-Managed: Authentication & Authorization: **MongoDB**
-- Python for Data Science: **BIG-SI-BUCKS**
-- Introduction to Java: **SoloLearn**
-- Data Science Professional: **Oracle University**
-- Business Communications: **HP LIFE / HP Foundation**
-
-Every certificate can be opened from the **Certificates** section of the live site.
-
----
-
-## 🛠️ Technical Skills
-
-<details open>
-<summary><b>Languages & Web</b></summary>
-
-`Python` `Java` `JavaScript` `HTML5` `CSS3` `React.js` `Node.js` `Express.js` `Flask` `FastAPI` `REST API Development`
-</details>
-
-<details open>
-<summary><b>Databases</b></summary>
-
-`MongoDB` `MySQL` `SQLite` `PostgreSQL` `Supabase`
-</details>
-
-<details open>
-<summary><b>AI, ML & Computer Vision</b></summary>
-
-`OpenCV` `MediaPipe` `TensorFlow` `Keras` `PyTorch` `Scikit-learn` · Machine Learning and Deep Learning fundamentals · Model training and evaluation · Image processing
-</details>
-
-<details open>
-<summary><b>Generative AI</b></summary>
-
-Large Language Models · Prompt Engineering · LLM API Integration · Retrieval-Augmented Generation (RAG) · AI Agents · Function Calling
-</details>
-
-<details open>
-<summary><b>Data</b></summary>
-
-`NumPy` `Pandas` `Matplotlib` `Chart.js`
-</details>
-
-<details open>
-<summary><b>Developer Tools</b></summary>
-
-`Git` `GitHub` `VS Code` `Jupyter Notebook`
-</details>
-
-<details open>
-<summary><b>Currently learning</b></summary>
-
-Hugging Face Transformers · Supervised Fine-Tuning (SFT) · Parameter-Efficient Fine-Tuning (PEFT) · LoRA · QLoRA
-</details>
-
----
-
-## 🧱 Tech Stack of This Website
-
-| Layer | Technology |
-|---|---|
-| **Framework** | React with TypeScript |
-| **Build tool** | Vite |
-| **Styling** | Tailwind CSS v4 plus custom glassmorphism CSS |
-| **3D / WebGL** | Three.js with custom GLSL shaders |
-| **Animation** | GSAP and ScrollTrigger, Framer Motion |
-| **Icons** | Lucide React, plus SVG brand logos for the 27 technologies |
-| **Contact form** | Formspree |
-| **Hosting** | Vercel, with automatic deploys on every push to `main` |
-
-### How the contact form works
+### How a picture is made
 
 ```mermaid
 flowchart LR
-    A[Visitor fills the form] --> B[React sends a POST request]
-    B --> C[Formspree]
-    C --> D[Email arrives in my inbox]
-    D --> E[Reply goes straight to the visitor]
+    A[Request in any language] --> B[Gemini plans the prompt, shape and count]
+    B --> C[FLUX.2 on Cloudflare draws it]
+    C --> D{Gemini checks it<br>against the request}
+    D -->|Good match| E[Picture in the chat]
+    D -->|Weak match| F[Redraw once, stressing<br>the missing details]
+    F --> E
 ```
 
 ---
 
-## 🗂️ Project Structure
+## 🧩 Tech stack
+
+**Languages**
+
+<p>
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python">
+  <img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" alt="HTML5">
+  <img src="https://img.shields.io/badge/CSS-663399?style=for-the-badge&logo=css&logoColor=white" alt="CSS">
+  <img src="https://img.shields.io/badge/PowerShell-5391FE?style=for-the-badge" alt="PowerShell">
+  <img src="https://img.shields.io/badge/Shell-2E7D32?style=for-the-badge&logo=gnubash&logoColor=white" alt="Shell">
+</p>
+
+**Frontend**
+
+<p>
+  <img src="https://img.shields.io/badge/React%2019-149ECA?style=for-the-badge&logo=react&logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/Vite-7C3AED?style=for-the-badge&logo=vite&logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/Tailwind%20CSS-0891B2?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+  <img src="https://img.shields.io/badge/React%20Router-CA4245?style=for-the-badge&logo=reactrouter&logoColor=white" alt="React Router">
+  <img src="https://img.shields.io/badge/Zustand-5C4033?style=for-the-badge" alt="Zustand">
+  <img src="https://img.shields.io/badge/Motion-D6336C?style=for-the-badge" alt="Motion">
+  <img src="https://img.shields.io/badge/KaTeX-2F7D32?style=for-the-badge" alt="KaTeX">
+  <img src="https://img.shields.io/badge/Markdown-24292F?style=for-the-badge&logo=markdown&logoColor=white" alt="Markdown">
+  <img src="https://img.shields.io/badge/Lucide-E0524F?style=for-the-badge&logo=lucide&logoColor=white" alt="Lucide">
+  <img src="https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" alt="PWA">
+</p>
+
+**Backend and data**
+
+<p>
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Uvicorn-2F4858?style=for-the-badge" alt="Uvicorn">
+  <img src="https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white" alt="Pydantic">
+  <img src="https://img.shields.io/badge/HTTPX-1F6FEB?style=for-the-badge" alt="HTTPX">
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite">
+  <img src="https://img.shields.io/badge/BM25%20search-495057?style=for-the-badge" alt="BM25 search">
+</p>
+
+**AI models and services**
+
+<p>
+  <img src="https://img.shields.io/badge/Google%20Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Google Gemini">
+  <img src="https://img.shields.io/badge/NVIDIA%20NIM-5E9200?style=for-the-badge&logo=nvidia&logoColor=white" alt="NVIDIA NIM">
+  <img src="https://img.shields.io/badge/Ollama-24292F?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama">
+  <img src="https://img.shields.io/badge/Qwen2.5-3B3BFF?style=for-the-badge&logo=qwen&logoColor=white" alt="Qwen2.5">
+  <img src="https://img.shields.io/badge/FLUX.2-212529?style=for-the-badge" alt="FLUX.2">
+  <img src="https://img.shields.io/badge/Workers%20AI-D9661A?style=for-the-badge&logo=cloudflareworkers&logoColor=white" alt="Workers AI">
+  <img src="https://img.shields.io/badge/Pollinations-C2255C?style=for-the-badge" alt="Pollinations">
+  <img src="https://img.shields.io/badge/Edge%20TTS-0078D4?style=for-the-badge" alt="Edge TTS">
+  <img src="https://img.shields.io/badge/gTTS-4285F4?style=for-the-badge&logo=googletranslate&logoColor=white" alt="gTTS">
+  <img src="https://img.shields.io/badge/Kokoro-7048E8?style=for-the-badge" alt="Kokoro">
+  <img src="https://img.shields.io/badge/Web%20search-C2410C?style=for-the-badge&logo=duckduckgo&logoColor=white" alt="Web search">
+</p>
+
+**Cloud and delivery**
+
+<p>
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/Render-24292F?style=for-the-badge&logo=render&logoColor=white" alt="Render">
+  <img src="https://img.shields.io/badge/Neon-0B7A5B?style=for-the-badge&logo=neon&logoColor=white" alt="Neon">
+  <img src="https://img.shields.io/badge/Google%20Cloud-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Google Cloud">
+  <img src="https://img.shields.io/badge/Apps%20Script-3367D6?style=for-the-badge&logo=googleappsscript&logoColor=white" alt="Apps Script">
+  <img src="https://img.shields.io/badge/Gmail-D93025?style=for-the-badge&logo=gmail&logoColor=white" alt="Gmail">
+  <img src="https://img.shields.io/badge/UptimeRobot-2B8A3E?style=for-the-badge" alt="UptimeRobot">
+  <img src="https://img.shields.io/badge/Tailscale-242424?style=for-the-badge&logo=tailscale&logoColor=white" alt="Tailscale">
+  <img src="https://img.shields.io/badge/Git-F03C2E?style=for-the-badge&logo=git&logoColor=white" alt="Git">
+  <img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub">
+</p>
+
+**Quality**
+
+<p>
+  <img src="https://img.shields.io/badge/pytest-0A7BB0?style=for-the-badge&logo=pytest&logoColor=white" alt="pytest">
+  <img src="https://img.shields.io/badge/Vitest-3F7D20?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest">
+  <img src="https://img.shields.io/badge/Playwright-2D8A4E?style=for-the-badge" alt="Playwright">
+  <img src="https://img.shields.io/badge/Ruff-3A3A3A?style=for-the-badge&logo=ruff&logoColor=D7FF64" alt="Ruff">
+  <img src="https://img.shields.io/badge/uv-A83DB0?style=for-the-badge&logo=uv&logoColor=white" alt="uv">
+  <img src="https://img.shields.io/badge/Node.js-3C873A?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js">
+  <img src="https://img.shields.io/badge/npm-CB3837?style=for-the-badge&logo=npm&logoColor=white" alt="npm">
+</p>
+
+<details>
+<summary><b>What each one does</b></summary>
+
+<br>
+
+| Area | Technology | Used for |
+|---|---|---|
+| **Frontend** | React 19, TypeScript, Vite | The chat app |
+| | Tailwind CSS, Motion, Lucide | Design, animation and icons |
+| | Zustand, React Router | App state and pages |
+| | React Markdown, KaTeX, highlight.js | Formatted answers, maths and code |
+| **Backend** | Python, FastAPI, Uvicorn, Pydantic | API and streaming answers |
+| | HTTPX | Calls to the AI services |
+| | pdfplumber, pypdfium2, python-docx, Pillow | Reading documents and photos |
+| | BM25 search | Finding the right part of a file or folder |
+| **Data** | Neon PostgreSQL | Accounts, chats, files and pictures online |
+| | SQLite | The same data when run on a laptop |
+| **Chat models** | Google Gemini Flash Lite | First choice for answers, photos and speech-to-text |
+| | NVIDIA NIM (Nemotron) | Backup for chat and photos |
+| | Ollama (Qwen2.5, Qwen2.5-VL) | Local and private models on a laptop |
+| **Pictures** | Cloudflare Workers AI | FLUX.2 [klein] 9B and 4B, FLUX.1 [schnell] |
+| | Pollinations | Last backup |
+| **Voice** | Edge TTS, gTTS, Kokoro, Web Speech API | Spoken answers, each backing up the one before |
+| **Research** | ddgs | Web search for Deep Research |
+| **Accounts** | scrypt, HttpOnly cookies | Passwords and sessions |
+| | Google Identity Services | Continue with Google |
+| | Google Apps Script, Gmail | Password-reset emails |
+| **Cloud** | Docker, Render | Builds and runs the live app on every push |
+| | UptimeRobot | Checks the site every 5 minutes and keeps it awake |
+| | Tailscale Funnel | Optional public link to a laptop |
+| **Testing** | pytest, Vitest, Playwright | Server, frontend and real-browser tests |
+
+</details>
+
+---
+
+## 🏆 Engineering highlights
+
+Real problems that came up while building this, and how they were solved:
+
+| Problem | Solution |
+|---|---|
+| Free models run out of quota, sometimes mid-answer | A model chain hands the half-written answer to the next model, which continues from the same sentence |
+| A large folder contains almost every word, so unrelated questions matched it | Folders are used only when they're named, just attached or already being discussed |
+| A 5,900-file project was too big to upload from a browser | On a laptop, folders are read straight from disk. Online, they're trimmed in the browser and sent in parts |
+| The free server has 512 MB of memory and erases its disk on restart | Memory-capped caches, no local models online, and everything important kept in PostgreSQL |
+| Render's free plan blocks email ports | A small Google Apps Script sends the email over HTTPS |
+| Password-reset emails with a link didn't reach other people's inboxes | The email now carries a 6-digit code and no link |
+| A public link could have exposed the owner's own data | Visitors get chat features only, with no access to the owner's memory, tools or connected accounts |
+| Language models get large multiplications wrong | Plain arithmetic is computed exactly by the server |
+
+---
+
+## 🚀 Getting started
+
+### Requirements
+
+- **Python 3.11 to 3.13** and **[uv](https://docs.astral.sh/uv/)**
+- **Node.js 22.22 or newer**
+- **[Ollama](https://ollama.com/)** for local models ([or run without it](#run-without-ollama))
+- A free **[Gemini API key](https://aistudio.google.com/apikey)**
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/perarasu2713/jarvis-ai-chat.git
+cd jarvis-ai-chat
+uv sync --extra server --extra inference-google
+uv pip install edge-tts gTTS av pillow pypdfium2 pdfplumber python-docx ddgs
+```
+
+### 2. Build the chat page
+
+```bash
+npm install -g npm@11.19.0
+cd frontend
+npm ci --ignore-scripts
+npm run build
+cd ..
+```
+
+### 3. Get the local models
+
+```bash
+ollama pull qwen2.5:3b      # chat
+ollama pull qwen2.5vl:3b    # photos and screenshots
+```
+
+### 4. Add your keys
+
+Keys live in your home folder, never in the project. Only the Gemini key is needed to start.
+
+**`~/.openjarvis/cloud-keys.env`**
+
+```env
+GEMINI_API_KEY=your-gemini-key
+
+# Optional: backup chat models
+NIM_API_KEY=your-nvidia-key
+
+# Optional: best free pictures
+CLOUDFLARE_ACCOUNT_ID=your-account-id
+CLOUDFLARE_API_TOKEN=your-workers-ai-token
+```
+
+<details>
+<summary><b>Optional: Google sign-in and password-reset emails</b></summary>
+
+<br>
+
+Create **`~/.openjarvis/auth.env`** (see [`docs/auth.env.example`](docs/auth.env.example)):
+
+```env
+GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+GMAIL_ADDRESS=you@gmail.com
+GMAIL_APP_PASSWORD=your-16-character-app-password
+JARVIS_PUBLIC_URL=http://localhost:8000
+```
+
+</details>
+
+### 5. Run
+
+```bash
+uv run --no-sync jarvis serve --port 8000
+```
+
+Open **http://localhost:8000** and create an account. The first account becomes the owner.
+
+<a id="run-without-ollama"></a>
+<details>
+<summary><b>Run without Ollama</b></summary>
+
+<br>
+
+Create **`~/.openjarvis/config.toml`**:
+
+```toml
+[engine]
+default = "cloud"
+
+[intelligence]
+default_model = "gemini-flash-lite-latest"
+```
+
+Then set the key in the same terminal before running step 5:
+
+```bash
+export GEMINI_API_KEY=your-gemini-key      # macOS and Linux
+$env:GEMINI_API_KEY = "your-gemini-key"    # Windows PowerShell
+```
+
+</details>
+
+---
+
+## 🌐 Deploy to the cloud
+
+The live demo runs from this repository on free plans. Every push to `main` is built and deployed automatically.
+
+```mermaid
+flowchart LR
+    A[git push] --> B[GitHub]
+    B --> C[Render builds<br>the Dockerfile]
+    C --> D[Health check<br>on /healthz]
+    D --> E([Live site])
+    E <--> F[(Neon PostgreSQL)]
+    M[UptimeRobot] -->|every 5 minutes| E
+```
+
+1. Create a free PostgreSQL database on **[Neon](https://neon.com)** and copy its connection string.
+2. On **[Render](https://render.com)**, create a **Web Service** from this repository:
+
+   | Setting | Value |
+   |---|---|
+   | Language | Docker |
+   | Dockerfile path | `./deploy/render/Dockerfile` |
+   | Health check path | `/healthz` |
+   | Instance type | Free |
+
+3. Add the environment variables:
+
+   | Variable | Needed | Purpose |
+   |---|---|---|
+   | `DATABASE_URL` | Yes | Neon connection string |
+   | `GEMINI_API_KEY` | Yes | Chat, photos, speech and picture planning |
+   | `JARVIS_OWNER_EMAIL` | Recommended | The Google account that gets owner access |
+   | `GOOGLE_CLIENT_ID` | Recommended | Continue with Google, which the owner needs to sign in |
+   | `NIM_API_KEY` | Optional | Backup chat models |
+   | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | FLUX.2 pictures |
+   | `GMAIL_RELAY_URL`, `GMAIL_RELAY_SECRET` | Optional | Password-reset emails ([script and setup](deploy/render/gmail-relay.gs)) |
+
+4. Deploy, then add the site's address to your Google client's **Authorized JavaScript origins**.
+
+> [!NOTE]
+> **Limits of the live demo:** 20 MB per file, and for each visitor 40 messages an hour, 10 pictures a day and 5 Deep Research questions a day. Local Ollama models and Private mode are available only when you run Jarvis yourself.
+
+---
+
+## 🔐 Security and privacy
+
+- **Passwords** are hashed with scrypt and never stored as text.
+- **Sessions** use HttpOnly cookies, and changing a password signs out every device.
+- **Every request** for a chat, file or picture is checked against the signed-in account.
+- **Reset codes** work once, expire after 30 minutes and allow a limited number of tries.
+- **Visitors are separated from the owner.** They can't reach the owner's memory, settings, tools or connected accounts.
+- **Keys stay out of the repository,** and are never sent to the browser.
+- **Uploaded files and web pages** are treated as untrusted content.
+- **Fair-use limits** protect the live demo from abuse.
+- **Private mode** keeps file questions on local models when you run Jarvis on your own computer.
+
+---
+
+## 🧪 Testing
+
+| Suite | Covers |
+|---|---|
+| **800+ server tests** (pytest) | Accounts, privacy, files, voice, pictures, model switching |
+| **200 frontend tests** (Vitest) | Chat logic, uploads, pictures, voice |
+| **Browser checks** (Playwright) | Sign-up, password reset, voice, folders, pictures and recovery after a server wipe, using stand-in AI services |
+
+```bash
+# Server
+uv sync --inexact --extra server --extra inference-google --extra dev
+uv run --no-sync pytest tests/server -q
+
+# Frontend
+cd frontend && npx vitest run
+```
+
+A few server tests need internet access.
+
+---
+
+## 📂 Project structure
 
 ```text
-Portfolio/
-├── public/
-│   ├── Perarasu_M_Resume.pdf        # Resume (opened and downloaded from the site)
-│   ├── assets/                      # Hero image and project / certificate thumbnails
-│   └── media/                       # Profile photo
-├── src/
-│   ├── components/
-│   │   ├── Hero.tsx                 # Glass-shard WebGL hero
-│   │   ├── Stats.tsx                # Animated counters
-│   │   ├── Projects.tsx             # 3D scroll-driven project scene
-│   │   ├── About.tsx                # About + education, magical reveal
-│   │   ├── Experience.tsx           # Scroll-drawn internship timeline
-│   │   ├── Certifications.tsx       # Burst-from-centre certificate cards
-│   │   ├── Services.tsx             # Services and pricing
-│   │   ├── Skills.tsx               # Skill cards
-│   │   ├── SoftwareStrip.tsx        # 27 clickable technology cards
-│   │   ├── TechModal.tsx            # Technology detail popup
-│   │   ├── VideoModal.tsx           # Project / certificate popup
-│   │   ├── Contact.tsx              # Formspree contact form
-│   │   ├── Navbar.tsx · Footer.tsx
-│   │   ├── GlitchLoader.tsx         # Loading screen
-│   │   ├── ParticleField.tsx        # 3D starfield background
-│   │   └── SparkCursor.tsx          # Spark / lightning cursor
-│   ├── data/
-│   │   ├── portfolioData.ts         # Main content: text, projects, links, services
-│   │   ├── techDetails.ts           # Text for the 27 technology popups
-│   │   └── experience.ts            # Internship details
-│   ├── App.tsx
-│   └── index.css                    # Design system and glass styles
-├── index.html
-├── package.json
-└── vite.config.ts
+jarvis-ai-chat/
+├── src/openjarvis/server/
+│   ├── routes.py             # chat, model chain, answer shaping
+│   ├── answer_style.py       # question type, language and length
+│   ├── fallback.py           # model switching in the middle of an answer
+│   ├── accounts.py           # users, sessions, SQLite and PostgreSQL
+│   ├── accounts_router.py    # sign-up, sign-in, Google, password reset
+│   ├── public_access.py      # visitor permissions and fair-use limits
+│   ├── chat_files.py         # file reading, folder engine, BM25 search
+│   ├── folder_local.py       # reads folders straight from disk
+│   ├── image_gen.py          # picture planner, engines and checker
+│   ├── web_research.py       # Deep Research on the web
+│   ├── voice.py              # speech in 9 languages
+│   ├── cloud_stt.py          # Gemini speech-to-text
+│   └── quick_math.py         # exact arithmetic
+├── frontend/src/
+│   ├── components/Chat/      # chat, input, messages, voice picker
+│   ├── lib/                  # API clients, uploads, pictures, voice
+│   └── pages/auth/           # sign-in, sign-up, password reset
+├── deploy/render/            # Dockerfile, start script, email relay
+├── scripts/                  # picture check, cloud setup, laptop link
+├── tests/server/             # server tests
+└── docs/WEB_APP_PROGRESS.md  # the full change log
 ```
 
 ---
 
-## 💻 Run It Locally
+## 📅 Build timeline
 
-**Prerequisites:** [Node.js](https://nodejs.org) 18 or newer and Git.
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/perarasu2713/Portfolio.git
-cd Portfolio
-
-# 2. Install dependencies
-npm install --legacy-peer-deps
-
-# 3. Start the dev server
-npm run dev
-```
-
-Open **http://localhost:5173** in your browser.
-
-```bash
-npm run build      # create the production build in /dist
-npm run preview    # preview the production build locally
-```
-
-> **Why `--legacy-peer-deps`?** Some packages have not yet declared support for the latest Vite version. The flag lets npm install them anyway, and the site builds and runs normally.
-
----
-
-## 🎨 Customize It
-
-Almost everything is edited in three data files, with no need to touch component code.
-
-| To change… | Edit |
+| Date | Milestone |
 |---|---|
-| Name, bio, projects, services, links, certificates, education | `src/data/portfolioData.ts` |
-| The text inside the 27 technology popups | `src/data/techDetails.ts` |
-| Internships and experience | `src/data/experience.ts` |
-| Resume | Replace `public/Perarasu_M_Resume.pdf` (keep the same file name) |
-| Images | Replace files in `public/assets/` and `public/media/` |
-| Contact form destination | Change the Formspree URL in `src/components/Contact.tsx` |
+| **15 Dec 2026** | File, photo and folder attachments, the model chain, Private mode and the new interface |
+| **16 Dec** | Answers shaped to the question, and model switching the reader never notices |
+| **17 Dec** | Accounts, Google sign-in and password reset |
+| **18 to 20 Dec** | Voice in 9 languages, faster speech and natural spoken paragraphs |
+| **20 to 21 Dec** | Large folders in parts, and folders read straight from disk |
+| **By 24 Dec** | Accurate file memory, and picture generation with FLUX.2 and self-checking |
+| **2 Jan 2027** | Public cloud launch with PostgreSQL, visitor privacy, web research and reset codes |
+
+The full history is in [`docs/WEB_APP_PROGRESS.md`](docs/WEB_APP_PROGRESS.md).
 
 ---
 
-## ☁️ Deploy
+## 🎯 Roadmap
 
-The site is hosted on **Vercel** and redeploys automatically on every push to `main`.
-
-1. Push the repository to GitHub.
-2. Import it at [vercel.com](https://vercel.com) (the **Vite** preset is detected automatically).
-3. Under *Settings → Build and Deployment*, set the **Install Command** to `npm install --legacy-peer-deps`.
-4. Click **Deploy**.
+- [x] Voice in 9 languages
+- [x] Whole-folder understanding with follow-up memory
+- [x] Picture generation with self-checking
+- [x] Public deployment with a [live demo](https://jarvis-ai-chat-k4q8.onrender.com)
+- [ ] Email verification at sign-up
+- [ ] Editing your own uploaded photos
+- [ ] Shared chats and team workspaces
 
 ---
 
-## 📬 Contact
+## 🙏 Acknowledgements
 
-I'd love to hear from you, whether it's a job opportunity, an internship, a project idea or just feedback on the portfolio.
+Jarvis AI is built on **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis)**, the open-source project from Stanford.
+
+| From OpenJarvis | Added in this project |
+|---|---|
+| The core server, model engines, agents and the original web interface | Accounts, 9-language voice, the file and folder engine, file memory, answer shaping, model switching mid-answer, picture generation, web research, visitor privacy, the redesigned interface and the cloud deployment |
+
+Thanks also to [Google Gemini](https://ai.google.dev/), [NVIDIA NIM](https://build.nvidia.com/), [Ollama](https://ollama.com/), [Black Forest Labs](https://bfl.ai/) for FLUX, [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/), [Render](https://render.com) and [Neon](https://neon.com).
+
+## 📄 License
+
+Released under the **Apache License 2.0**. See [LICENSE](LICENSE).
+
+---
 
 <div align="center">
 
-[![Message me](https://img.shields.io/badge/✉️_Send_a_message-via_the_portfolio-ff2a3b?style=for-the-badge&labelColor=0a0a0f)](https://perarasu-portfolio.vercel.app/#contact)
+### Built by Perarasu M
 
-📧 [arasumnps2005@gmail.com](mailto:arasumnps2005@gmail.com) &nbsp;·&nbsp; 💼 [LinkedIn](https://www.linkedin.com/in/perarasu-m-9156b7309) &nbsp;·&nbsp; 🐙 [GitHub](https://github.com/perarasu2713)
+B.Tech Information Technology, St. Joseph's College of Engineering, Chennai
 
-<br/>
+<p>
+  <a href="https://jarvis-ai-chat-k4q8.onrender.com"><img src="https://img.shields.io/badge/Live%20demo-3B5BDB?style=for-the-badge" alt="Live demo"></a>
+  <a href="https://github.com/perarasu2713"><img src="https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub"></a>
+  <a href="https://perarasu-portfolio.vercel.app"><img src="https://img.shields.io/badge/Portfolio-5F3DC4?style=for-the-badge" alt="Portfolio"></a>
+</p>
 
-**If you like this portfolio, a ⭐ on the repo means a lot.**
-
-<sub>Designed and built by Perarasu M. The site began from an open glass-shard portfolio template and was extensively rebuilt and extended with new sections, animations and content.</sub>
+If you like this project, please give it a ⭐
 
 </div>
