@@ -618,6 +618,12 @@ class Accounts:
             row = db.execute("SELECT value, updated FROM user_data WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
         return (row["value"], row["updated"]) if row else None
 
+    def data_updated(self, user_id: int, key: str) -> float:
+        """When it was last saved (0 = never), without reading all of it."""
+        with self._db() as db:
+            row = db.execute("SELECT updated FROM user_data WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
+        return float(row["updated"]) if row else 0.0
+
     def put_data(self, user_id: int, key: str, value: str) -> float:
         now = time.time()
         with self._db() as db:

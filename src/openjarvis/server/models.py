@@ -37,6 +37,8 @@ class ChatCompletionRequest(BaseModel):
     # The question was spoken (language code, e.g. "ta"): the reply is written
     # to be read aloud in that language. None/"" = typed.
     voice: Optional[str] = None
+    # Which saved chat this is, so Jarvis can tell it from the earlier ones
+    conversation_id: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

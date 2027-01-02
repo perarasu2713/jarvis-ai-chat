@@ -143,6 +143,8 @@ export interface ChatMessage {
   inputMode?: 'text' | 'voice';
   /** Files attached with this message (names shown on the bubble). */
   attachments?: Array<{ name: string; kind?: string }>;
+  /** About a file kept on this computer (Private mode): never sent to a cloud model later. */
+  private?: boolean;
 }
 
 export interface Conversation {

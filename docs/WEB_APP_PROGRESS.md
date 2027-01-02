@@ -669,3 +669,16 @@ From the user's second live test: source numbers glued to the text ("237"), a ta
 - Normal chat on the live site looks up things that change (`needsFreshFacts`), and falls back to a normal answer when the search limit is used up. Visitors get 10 web-researched answers a day (was 5).
 - The page: no source numbers, search counts, timings or model names under answers (older chats too); flat or slipped tables are repaired; `$14` is money; `\\( \\)` formulas are drawn; no "text" label or guessed language above diagrams.
 - Not proven here: real Gemini and real Tavily.
+
+## v29: memory and microphone
+
+From the user's third live test: after a PDF was attached, "what question did I ask at the start?" was answered with "Can you name the 7 certificates?", the microphone said "Speech backend not configured", and a solar answer used old figures without sources.
+
+- Cause of the memory fault: with a file in the chat, the page sent only the last 4 messages (or none). Now the whole chat is always sent; only a small local model still gets a short history.
+- `chat_memory.py` (new): a numbered list of everything the person asked in this chat; the oldest part of a very long chat is replaced by that list plus the parts about the new question (90,000 characters in all); search over the person's own saved chats, with periods such as "yesterday" or "2 weeks ago" in their time zone; facts they stated, where the newest wins and "forget ..." removes one. No AI model writes the memory, and there is no second copy: deleting a chat deletes it from memory. Passwords, codes and card numbers are never taken as facts. Answers about files in Private mode are marked and never sent to a cloud model later.
+- Two devices: saving joins both copies instead of replacing one with the other; deleted chats stay deleted (`merge_stores`). A browser with full storage no longer loses the newest messages. Export, import and clear in Settings work on the signed-in user's chats again.
+- Microphone: the button no longer depends on a status check; a busy Gemini model hands over to two others and then to Whisper on the free Cloudflare account; clear messages when the browser blocks the microphone.
+- Answers: no "Hello <name>" in the middle of a chat, no made-up dates for remembered figures, recipes with ingredients and numbered steps, spoken steps shown as 1. 2. 3., figures about countries looked up, research always searches when facts are asked, and pages opened through Google Translate are credited to the real website.
+- A chat with 700 questions: 20 seconds per answer before, under 2 seconds now (finished messages are drawn once).
+- The original project's giveaway window is switched off on the live site.
+- Not proven here: real Gemini, real Whisper on Cloudflare, and why the live status check said no.

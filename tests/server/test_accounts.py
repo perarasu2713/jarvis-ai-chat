@@ -148,7 +148,7 @@ def test_jarvis_knows_the_users_first_name(env):
     c = client(env)
     signup(c)
     signin(c)
-    assert "The user's name is Mahisha." in c.get("/v1/ping").json()["persona"]
+    assert "The user's name is Mahisha," in c.get("/v1/ping").json()["persona"]
 
 
 # ── daily welcome ───────────────────────────────────────────────────────

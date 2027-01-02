@@ -1586,3 +1586,7 @@
   .voice-check-error { margin-top: 0.5rem; font-size: 0.8125rem; color: var(--color-error); }
   .voice-check-error code { font-family: var(--font-mono); font-size: 0.75rem; }
 }
+
+/* a formula has a second, hidden copy for screen readers: selecting and
+   copying text must not pick it up twice */
+.katex .katex-mathml { -webkit-user-select: none; user-select: none; }

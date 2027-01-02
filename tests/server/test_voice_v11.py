@@ -276,3 +276,33 @@ def test_concept_questions_are_organised_by_topic_not_steps():
     assert "never call them steps" in out and 'like \"Step one:\"' not in out
     out = _style("explain the process of making tomato rice", spoken="en")
     assert 'like "Step one:"' in out
+
+
+def test_busy_speech_models_hand_over_and_end_at_whisper(monkeypatch):
+    """One used-up free limit must not switch the microphone off."""
+    from openjarvis.server import image_gen
+
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.path)
+        if "generateContent" in request.url.path:
+            return httpx.Response(429, json={"error": {"message": "quota"}})
+        body = json.loads(request.content)
+        assert body["audio"] and body["language"] == "ta"
+        assert request.headers["authorization"] == "Bearer tok"
+        return httpx.Response(200, json={"success": True, "result": {"text": " வணக்கம் ", "transcription_info": {"language": "ta"}}})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cloud_stt.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(cloud_stt, "gemini_key", lambda: "AQ.test")
+    monkeypatch.setattr(image_gen, "_cf_creds", lambda: ("acct", "tok"))
+    assert asyncio.run(cloud_stt.transcribe(_wav(), "ta")) == ("வணக்கம்", "ta")
+    assert len(asked) == 4 and asked[-1].endswith("/ai/run/@cf/openai/whisper-large-v3-turbo")
+    # nothing left: an error that names no key, address or account
+    monkeypatch.setattr(image_gen, "_cf_creds", lambda: ("", ""))
+    try:
+        asyncio.run(cloud_stt.transcribe(_wav(), "ta"))
+        raise AssertionError("should fail")
+    except RuntimeError as exc:
+        assert "HTTP 429" in str(exc) and "http://" not in str(exc) and "AQ." not in str(exc)

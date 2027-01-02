@@ -18,6 +18,43 @@ const LOCAL: Record<SyncedKey, string> = {
 let scope = '';
 const timers = new Map<SyncedKey, ReturnType<typeof setTimeout>>();
 const pending = new Map<SyncedKey, string>();
+// the browser's storage is small (about 5 MB): what doesn't fit is kept here
+// until the page closes, and on the server for good
+const overflow = new Map<string, string>();
+
+/** This user's saved value: the newest copy this page has. */
+export function readScoped(key: SyncedKey): string | null {
+  const k = scopedKey(key);
+  if (!k) return null;
+  return overflow.get(k) ?? localStorage.getItem(k);
+}
+
+function writeLocal(key: SyncedKey, value: string, savedAt: number): void {
+  const k = scopedKey(key);
+  try {
+    localStorage.setItem(k, value);
+    overflow.delete(k);
+  } catch {
+    overflow.set(k, value);
+  }
+  try {
+    localStorage.setItem(stampKey(key), String(Math.round(savedAt)));
+  } catch { /* full */ }
+}
+
+/** Shows chats that came from another device. Returns false when it can't
+ * right now (an answer is being written); they come again with the next save. */
+type Arrived = (value: string) => string | null;
+let onArrived: Arrived | null = null;
+export function whenChatsArrive(handler: Arrived): void {
+  onArrived = handler;
+}
+
+function arrive(value: string, savedAt: number): void {
+  if (pending.has('conversations') || !onArrived) return;
+  const shown = onArrived(value);
+  if (shown != null) writeLocal('conversations', shown, savedAt);
+}
 
 export function currentScope(): string {
   return scope;
@@ -36,16 +73,16 @@ function stampKey(key: SyncedKey): string {
   return `openjarvis-saved-at:${scope}:${key}`;
 }
 
-async function putServer(key: SyncedKey, value: string): Promise<boolean> {
+async function putServer(key: SyncedKey, value: string): Promise<{ updated?: number; value?: string } | null> {
   try {
     const res = await fetch(`/v1/me/data/${key}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ value }),
     });
-    return res.ok;
+    return res.ok ? await res.json().catch(() => ({})) : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -53,11 +90,10 @@ async function putServer(key: SyncedKey, value: string): Promise<boolean> {
 export function saveScoped(key: SyncedKey, value: string): void {
   const k = scopedKey(key);
   if (!k) return;
+  writeLocal(key, value, Date.now());
   try {
-    localStorage.setItem(k, value);
-    localStorage.setItem(stampKey(key), String(Date.now()));
     // until the server has it: a page refresh right now must keep this copy
-    localStorage.setItem(`${stampKey(key)}:unsent`, '1');
+    if (!overflow.has(k)) localStorage.setItem(`${stampKey(key)}:unsent`, '1');
   } catch {
     /* storage full: the server copy below still keeps it */
   }
@@ -75,17 +111,48 @@ async function flush(key: SyncedKey): Promise<void> {
   const value = pending.get(key);
   if (value === undefined) return;
   pending.delete(key);
-  const ok = await putServer(key, value);
-  if (ok) {
+  const who = scope;
+  const sent = await putServer(key, value);
+  if (who !== scope) return; // signed out meanwhile
+  if (sent) {
     try {
       // (something newer may have been saved while this was being sent)
-      if (!pending.has(key)) localStorage.removeItem(`${stampKey(key)}:unsent`);
+      if (!pending.has(key)) {
+        localStorage.removeItem(`${stampKey(key)}:unsent`);
+        if (sent.updated) localStorage.setItem(stampKey(key), String(Math.round(sent.updated * 1000)));
+      }
     } catch { /* ignore */ }
+    // the server added chats made on another device
+    if (key === 'conversations' && sent.value) arrive(sent.value, (sent.updated ?? 0) * 1000);
   } else {
     try {
       localStorage.setItem(`${stampKey(key)}:unsent`, '1');
     } catch { /* ignore */ }
   }
+}
+
+let lastLook = 0;
+/** Coming back to this tab: fetch chats made on another device meanwhile. */
+export async function pullNewer(minGapMs = 15000): Promise<void> {
+  if (!scope || pending.size || Date.now() - lastLook < minGapMs) return;
+  lastLook = Date.now();
+  const who = scope;
+  try {
+    if (localStorage.getItem(`${stampKey('conversations')}:unsent`) === '1') return;
+    const since = Number(localStorage.getItem(stampKey('conversations')) || 0) / 1000;
+    const res = await fetch(`/v1/me/data/conversations?since=${since}`);
+    if (!res.ok || who !== scope) return;
+    const got = (await res.json()) as { value: string | null; updated: number };
+    // (times are rounded to the millisecond here)
+    if (got.value && got.updated > since + 0.002) arrive(got.value, got.updated * 1000);
+  } catch { /* offline: try again next time */ }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flushAll();
+    else void pullNewer();
+  });
 }
 
 /** Send anything still waiting (before signing out). */
@@ -131,16 +198,16 @@ export async function loadUserData(isOwner: boolean): Promise<void> {
       continue;
     }
     if (localValue != null && (server.value == null || (unsent && localAt > server.updated * 1000))) {
-      if (await putServer(key, localValue)) {
+      const sent = await putServer(key, localValue);
+      if (sent) {
         try { localStorage.removeItem(`${stampKey(key)}:unsent`); } catch { /* ignore */ }
+        // joined with what another device saved
+        if (sent.value) writeLocal(key, sent.value, (sent.updated ?? 0) * 1000);
       }
       continue;
     }
     if (server.value != null) {
-      try {
-        localStorage.setItem(local, server.value);
-        localStorage.setItem(stampKey(key), String(Math.round(server.updated * 1000)));
-      } catch { /* ignore */ }
+      writeLocal(key, server.value, server.updated * 1000);
     }
   }
 }
@@ -148,6 +215,8 @@ export async function loadUserData(isOwner: boolean): Promise<void> {
 /** Sign-out: remove this user's chats from the browser (the server keeps them). */
 export function clearUserData(): void {
   if (!scope) return;
+  overflow.clear();
+  lastLook = 0;
   for (const key of Object.keys(LOCAL) as SyncedKey[]) {
     try {
       localStorage.removeItem(scopedKey(key));

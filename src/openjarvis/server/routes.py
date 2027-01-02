@@ -65,7 +65,8 @@ def _to_messages(chat_messages) -> list[Message]:
 GUEST_IDENTITY = (
     "You are Jarvis, a helpful, friendly AI assistant. If asked who you are, "
     "say you are Jarvis. "
-    "You know nothing about the person beyond this conversation."
+    "You know only what this person has told you themselves, here or in their "
+    "own earlier chats with you."
 )
 
 
@@ -190,6 +191,7 @@ async def _agent_backup_answer(engine, model, req, app_config, exc, chunk_id):
     messages = _with_answer_style(
         _ensure_identity_prompt(_to_messages(req.messages), app_config)
     )
+    messages = await _with_memory(messages, req, model)
     try:
         it = await _with_backups(
             engine, model, None, messages, req, app_config, outcome
@@ -434,14 +436,14 @@ def _with_answer_style(messages: list[Message]) -> list[Message]:
             long=wants_long_answer(messages),
             steps=wants_steps(messages),
         )
-        style = f"{persona()}\n\n{talk}"
+        style = f"{persona(_question(messages))}\n\n{talk}"
         if feelings:
             style += f"\n\n{feelings}"
     elif feelings:
         # feelings come first: warm, plain conversation
-        from openjarvis.server.answer_style import persona
+        from openjarvis.server.answer_style import _question, persona
 
-        style = f"{persona()}\n\n{ANSWER_STYLE}\n\n{feelings}"
+        style = f"{persona(_question(messages))}\n\n{ANSWER_STYLE}\n\n{feelings}"
     else:
         style = f"{how_to_answer(messages)}\n\n{ANSWER_STYLE}"
     if messages and messages[0].role == Role.SYSTEM:
@@ -449,6 +451,27 @@ def _with_answer_style(messages: list[Message]) -> list[Message]:
         styled = replace(first, content=f"{first.content}\n\n{style}")
         return [styled, *messages[1:]]
     return [Message(role=Role.SYSTEM, content=style), *messages]
+
+
+async def _with_memory(messages: list[Message], req, model: str) -> list[Message]:
+    """The whole chat, plus what this person said in earlier chats."""
+    from openjarvis.server import chat_memory
+    from openjarvis.server.fallback import is_local_name
+
+    local = bool(getattr(req, "private", False)) or is_local_name(model)
+    chat_id = getattr(req, "conversation_id", None) or ""
+
+    def prepare(past: bool) -> list[Message]:
+        return chat_memory.prepare(messages, chat_id=chat_id, local=local, past=past)
+
+    try:
+        # reading the saved chats must never hold up an answer for long
+        return await asyncio.wait_for(asyncio.to_thread(prepare, True), timeout=6)
+    except asyncio.TimeoutError:
+        logging.getLogger("openjarvis.server").warning(
+            "saved chats took too long to read; answering from this chat"
+        )
+    return await asyncio.to_thread(prepare, False)
 
 
 @router.post("/v1/chat/completions")
@@ -480,6 +503,14 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
             _ChatMessage(role="system", content=GUEST_IDENTITY),
             *request_body.messages,
         ]
+    from openjarvis.server.chat_memory import asks_about_past
+
+    newest = next(
+        (m.content for m in reversed(request_body.messages) if m.role == "user"), ""
+    )
+    if not request_body.tools and asks_about_past(newest or ""):
+        # "what did I ask first?": answered from the chats, not with tools
+        request_body.direct = True
     use_server_agent = (
         agent is not None
         and not getattr(request_body, "direct", False)
@@ -922,6 +953,14 @@ def _handle_direct(
     messages = _ensure_identity_prompt(messages, app_config)
     if getattr(req, "direct", False):
         messages = _with_answer_style(messages)
+        from openjarvis.server import chat_memory
+        from openjarvis.server.fallback import is_local_name
+
+        messages = chat_memory.prepare(
+            messages,
+            chat_id=getattr(req, "conversation_id", None) or "",
+            local=bool(getattr(req, "private", False)) or is_local_name(model),
+        )
     kwargs: dict[str, Any] = {}
     if req.tools:
         kwargs["tools"] = req.tools
@@ -1409,6 +1448,7 @@ async def _handle_stream(
     messages = _ensure_identity_prompt(messages, app_config)
     if getattr(req, "direct", False):
         messages = _with_answer_style(messages)
+        messages = await _with_memory(messages, req, model)
     chunk_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
 
     # Last user message — recorded as the trace query.

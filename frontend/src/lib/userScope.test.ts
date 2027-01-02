@@ -93,4 +93,47 @@ describe('chats are kept per user', () => {
     expect(storage.getItem('openjarvis-conversations:2')).toBeNull();
     expect(storage.getItem('openjarvis-conversations')).toBe('{"old":true}');
   });
+
+  it('chats made on another device come back with a save and are shown', async () => {
+    vi.useFakeTimers();
+    const u = await import('./userScope');
+    u.setUserScope(7);
+    const shown: string[] = [];
+    u.whenChatsArrive((v) => { shown.push(v); return v; });
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ ok: true, updated: 500, value: '{"joined":1}' }))) as typeof fetch;
+    u.saveScoped('conversations', '{"mine":1}');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(shown).toEqual(['{"joined":1}']);
+    expect(u.readScoped('conversations')).toBe('{"joined":1}');
+  });
+
+  it('coming back to the tab fetches newer chats, but never over unsaved ones', async () => {
+    const u = await import('./userScope');
+    u.setUserScope(7);
+    server.conversations = { value: '{"old":1}', updated: 100 };
+    await u.loadUserData(false);
+    u.whenChatsArrive((v) => v);
+    server.conversations = { value: '{"phone":1}', updated: 200 };
+    const real = globalThis.fetch;
+    globalThis.fetch = ((url: string, init?: RequestInit) => real(String(url).split('?')[0], init)) as typeof fetch;
+    await u.pullNewer(0);
+    expect(u.readScoped('conversations')).toBe('{"phone":1}');
+    u.saveScoped('conversations', '{"typing":1}');
+    server.conversations = { value: '{"phone":2}', updated: 300 };
+    await u.pullNewer(0);
+    expect(u.readScoped('conversations')).toBe('{"typing":1}');
+  });
+
+  it('a full browser storage never loses the newest messages', async () => {
+    const u = await import('./userScope');
+    u.setUserScope(7);
+    u.saveScoped('conversations', '{"n":1}');
+    const set = storage.setItem;
+    storage.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+    u.saveScoped('conversations', '{"n":2}');
+    expect(u.readScoped('conversations')).toBe('{"n":2}');
+    storage.setItem = set;
+    u.saveScoped('conversations', '{"n":3}');
+    expect(storage.getItem('openjarvis-conversations:7')).toBe('{"n":3}');
+  });
 });

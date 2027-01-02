@@ -1,5 +1,5 @@
 import { tidyMarkdown } from '../../lib/tidyMarkdown';
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeKatex from 'rehype-katex';
@@ -151,7 +151,7 @@ function ChatImage({ src, alt }: { src?: string; alt?: string }) {
   );
 }
 
-export function MessageBubble({ message, isLive = false }: Props) {
+function Bubble({ message, isLive = false }: Props) {
   const isUser = message.role === 'user';
 
   const cleanContent = useMemo(() => {
@@ -255,3 +255,21 @@ export function MessageBubble({ message, isLive = false }: Props) {
     </div>
   );
 }
+
+/** A finished message is drawn once: in a long chat, redrawing every earlier
+ * answer for each new word made the page slow. */
+export const MessageBubble = memo(Bubble, (before, after) => {
+  const a = before.message;
+  const b = after.message;
+  return (
+    !before.isLive &&
+    !after.isLive &&
+    a.id === b.id &&
+    a.content === b.content &&
+    a.audio?.url === b.audio?.url &&
+    a.toolCalls?.length === b.toolCalls?.length &&
+    a.researchTraces?.length === b.researchTraces?.length &&
+    a.researchSources?.length === b.researchSources?.length &&
+    a.attachments?.length === b.attachments?.length
+  );
+});

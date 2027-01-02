@@ -93,6 +93,15 @@ function keepMoney(text: string): string {
     .join('\n');
 }
 
+const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** "Step one: mix… / Step two: bake…" (written to be read aloud) -> 1. 2. 3. */
+function numberSteps(text: string): string {
+  const step = /^[ \t]{0,3}step (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s*[:.,-]\s*(?=\S)/gim;
+  if ((text.match(step) ?? []).length < 2) return text;
+  return text.replace(step, (_, word: string) => `${NUMBER_WORDS.indexOf(word.toLowerCase()) + 1}. `);
+}
+
 function tidyProse(text: string): string {
   let t = text
     // leftovers that mean nothing to a reader
@@ -119,7 +128,7 @@ function tidyProse(text: string): string {
       .replace(/([.!?:])[ \t]+(#{2,6})[ \t]+(?=\S)/g, '$1\n\n$2 ')
       .replace(/^([ \t]{0,3})(#{2,6})(?=[\p{L}\p{N}])/gmu, '$1$2 ');
   }
-  return keepMoney(fixTables(t));
+  return keepMoney(fixTables(numberSteps(t)));
 }
 
 export function tidyMarkdown(text: string): string {

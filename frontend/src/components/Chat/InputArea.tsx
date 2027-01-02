@@ -26,7 +26,7 @@ import {
   deleteChatFile,
   fetchFileContext,
   filesFromDrop,
-  needsFreshFacts, needsTools,
+  asksAboutPast, needsFreshFacts, needsTools,
   uploadChatFiles,
   useAttachments,
   type Attachment,
@@ -385,6 +385,7 @@ export function InputArea() {
     available: speechAvailable,
     startRecording,
     stopRecording,
+    recheck: recheckSpeech,
   } = useSpeech();
 
   // Abort in-flight stream when the user switches models mid-generation.
@@ -403,10 +404,9 @@ export function InputArea() {
     prevModelRef.current = selectedModel;
   }, [selectedModel, streamState.isStreaming, resetStream]);
 
-  const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming;
-  const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
+  const micDisabled = !speechEnabled || streamState.isStreaming;
+  const micReason: 'not-enabled' | 'streaming' | undefined =
     !speechEnabled ? 'not-enabled'
-    : !speechAvailable ? 'no-backend'
     : streamState.isStreaming ? 'streaming'
     : undefined;
 
@@ -417,6 +417,12 @@ export function InputArea() {
   }, [speechError]);
 
   const handleMicClick = useCallback(async () => {
+    // On the live site the server always has a way to hear speech: record, and
+    // if it really can't, its own message says why.
+    if (!speechAvailable && !onCloud && !(await recheckSpeech())) {
+      toast.error("This computer isn't set up to hear speech yet. Add a Gemini key under Cloud Models, or install Whisper.");
+      return;
+    }
     if (speechState === 'recording') {
       try {
         const { text, language } = await stopRecording();
@@ -443,7 +449,7 @@ export function InputArea() {
       useTtsStore.getState().stop();
       await startRecording();
     }
-  }, [speechState, startRecording, stopRecording, input]);
+  }, [speechState, startRecording, stopRecording, input, speechAvailable, recheckSpeech, onCloud]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -529,18 +535,24 @@ export function InputArea() {
     const currentMessages = useAppStore.getState().messages;
     const apiMessages = currentMessages.map((m) => ({
       role: m.role as string,
-      content: m.content,
+      // answers about private files stay on this computer
+      content: m.private && !privateFiles ? '(about a private file; not shared here)' : m.content,
     }));
-    let direct = fast && !needsTools(content);
+    // "what did I ask first?" is answered from the chats, not from the web
+    const aboutPast = asksAboutPast(content);
+    let direct = aboutPast || (fast && !needsTools(content));
     // Things that change (prices, news, who holds an office) are looked up on
     // the web. On the owner's own computer the tools agent does this already.
     const autoWeb =
       !deepResearch &&
       !viaVoice &&
-      chatFiles.length === 0 &&
+      !aboutPast &&
+      // (with files in the chat, "this", "it" or "the PDF" may mean them)
+      (chatFiles.length === 0 ||
+        (!newlyAttached.length && !/\b(files?|pdfs?|docs?|documents?|sheets?|slides?|images?|pictures?|folders?|this|these|that|it|they|them)\b/i.test(content))) &&
       (!isOwner || !!useAuth.getState().config?.cloud) &&
       needsFreshFacts(content);
-    let onWeb = deepResearch || autoWeb;
+    let onWeb = (deepResearch && !aboutPast) || autoWeb;
     let sendPrivate = false;
     let answeredBy = '';
 
@@ -579,6 +591,9 @@ export function InputArea() {
     const flushSources = () =>
       Array.from(researchSourcesByRef.values()).sort((a, b) => a.ref - b.ref);
     let lastFlush = 0;
+    // saving a very long chat takes a moment: do it less often then
+    let flushEvery = 80;
+    const pace = (began: number) => Math.min(1500, Math.max(80, (Date.now() - began) * 8));
     let ttftMs: number | undefined;
     let streamFailed = false;
 
@@ -608,7 +623,7 @@ export function InputArea() {
           // the last messages before this one, so follow-up questions work
           apiMessages
             .slice(0, -1)
-            .slice(-4)
+            .slice(-8)
             .map((m) => ({ role: m.role, content: m.content.slice(0, 1500) })),
         )) {
           if (ev.type === 'search_call') {
@@ -690,7 +705,7 @@ export function InputArea() {
             accumulatedContent += ev.text;
             setStreamState({ content: accumulatedContent, phase: '' });
             const now = Date.now();
-            if (now - lastFlush >= 80) {
+            if (now - lastFlush >= flushEvery) {
               updateLastAssistant(
                 convId,
                 accumulatedContent,
@@ -701,7 +716,8 @@ export function InputArea() {
                 [...researchTraces],
                 flushSources(),
               );
-              lastFlush = now;
+              flushEvery = pace(now);
+              lastFlush = Date.now();
             }
           } else if (ev.type === 'system_metrics') {
             // Live GPU sample — feed straight to the System panel so Power
@@ -780,6 +796,7 @@ export function InputArea() {
         const previousPicture = lastPicture(currentMessages.slice(0, -1));
         if (
           !newlyAttached.length &&
+          !aboutPast &&
           (await asksForPicture(content, !!previousPicture))
         ) {
           setStreamState({ phase: 'Creating your picture…' });
@@ -822,6 +839,7 @@ export function InputArea() {
             // something else, so they are not sent along (no mixing up)
             const sameFiles = now.length === before.length && now.every((id) => before.includes(id));
             usedFilesRef.current[convId] = now;
+            if (privateFiles && now.length) useAppStore.getState().markPrivate(convId);
             try {
               sessionStorage.setItem('openjarvis-last-files', JSON.stringify(usedFilesRef.current));
             } catch { /* storage unavailable */ }
@@ -837,9 +855,12 @@ export function InputArea() {
                   : routedEngine;
               answeredBy = ctx.answered_by || '';
             } else if (ctx.system) {
-              // Small local models follow file text best when it sits right next to
-              // the question, with only a little recent history around it.
-              const recent = sameFiles ? apiMessages.slice(0, -1).slice(-4) : [];
+              // A small local model follows file text best with only a little
+              // recent history around it. Cloud models get the whole chat, so
+              // Jarvis still knows what was said before the file.
+              const small = privateFiles || /^[^/]+:/.test(selectedModel);
+              const earlier = apiMessages.slice(0, -1);
+              const recent = small ? (sameFiles ? earlier.slice(-4) : []) : earlier;
               const question = apiMessages[apiMessages.length - 1];
               apiMessages.length = 0;
               apiMessages.push(
@@ -863,7 +884,7 @@ export function InputArea() {
           setStreamState({ content: accumulatedContent, phase: '' });
         } else
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens, direct, private: sendPrivate, ...(speakReply ? { voice: replyLang } : {}) },
+        { model: selectedModel, messages: apiMessages, conversation_id: convId, stream: true, temperature, max_tokens: maxTokens, direct, private: sendPrivate, ...(speakReply ? { voice: replyLang } : {}) },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
@@ -930,13 +951,14 @@ export function InputArea() {
               if (speakReply) useTtsStore.getState().feedStream(assistantMsg.id, accumulatedContent);
 
               const now = Date.now();
-              if (now - lastFlush >= 80) {
+              if (now - lastFlush >= flushEvery) {
                 updateLastAssistant(
                   convId,
                   accumulatedContent,
                   toolCalls.length > 0 ? [...toolCalls] : undefined,
                 );
-                lastFlush = now;
+                flushEvery = pace(now);
+                lastFlush = Date.now();
               }
             }
             if (data.choices?.[0]?.finish_reason === 'stop') break;

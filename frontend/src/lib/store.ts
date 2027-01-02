@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { saveScoped, scopedKey } from './userScope';
+import { saveScoped, scopedKey, readScoped, whenChatsArrive } from './userScope';
 import type {
   Conversation,
   ChatMessage,
@@ -46,6 +46,8 @@ interface ConversationStore {
   version: 1;
   conversations: Record<string, Conversation>;
   activeId: string | null;
+  /** chats the user deleted (id -> when), so another device doesn't bring them back */
+  deleted?: Record<string, number>;
 }
 
 function generateId(): string {
@@ -57,7 +59,7 @@ function loadConversations(): ConversationStore {
   const key = scopedKey('conversations');
   if (!key) return { version: 1, conversations: {}, activeId: null };
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readScoped('conversations');
     if (!raw) return { version: 1, conversations: {}, activeId: null };
     const parsed = JSON.parse(raw);
     if (parsed.version === 1) {
@@ -239,8 +241,12 @@ interface AppState {
   createConversation: (model?: string) => string;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
+  /** Delete every chat of this user, here and on the server. */
+  clearConversations: () => void;
   loadMessages: (conversationId: string | null) => void;
   addMessage: (conversationId: string, message: ChatMessage) => void;
+  /** The newest question and answer are about a private file. */
+  markPrivate: (conversationId: string) => void;
   updateLastAssistant: (
     conversationId: string,
     content: string,
@@ -459,11 +465,22 @@ export const useAppStore = create<AppState>((set, get) => {
       });
     },
 
+    clearConversations: () => {
+      const store = loadConversations();
+      const now = Date.now();
+      const deleted = { ...store.deleted };
+      for (const c of Object.values(store.conversations)) deleted[c.id] = Math.max(now, c.updatedAt);
+      saveConversations({ version: 1, conversations: {}, activeId: null, deleted });
+      set({ conversations: [], activeId: null, messages: [] });
+    },
+
     deleteConversation: (id: string) => {
       const streamState = get().streamState;
       if (streamState.isStreaming && streamState.conversationId === id) return;
 
       const store = loadConversations();
+      // (a little later than its last change, whatever this device's clock says)
+      store.deleted = { ...store.deleted, [id]: Math.max(Date.now(), store.conversations[id]?.updatedAt ?? 0) };
       delete store.conversations[id];
       if (store.activeId === id) {
         const remaining = Object.keys(store.conversations);
@@ -491,6 +508,15 @@ export const useAppStore = create<AppState>((set, get) => {
       const store = loadConversations();
       const conv = store.conversations[conversationId];
       set({ messages: conv ? conv.messages : [] });
+    },
+
+    markPrivate: (conversationId: string) => {
+      const store = loadConversations();
+      const messages = store.conversations[conversationId]?.messages;
+      if (!messages) return;
+      for (const m of messages.slice(-2)) m.private = true;
+      saveConversations(store);
+      if (get().activeId === conversationId) set({ messages: [...messages] });
     },
 
     addMessage: (conversationId: string, message: ChatMessage) => {
@@ -687,3 +713,23 @@ export const useAppStore = create<AppState>((set, get) => {
 });
 
 export { generateId };
+
+// Chats made on another device: show them, but stay in the chat that is open.
+whenChatsArrive((value) => {
+  const state = useAppStore.getState();
+  if (state.streamState.isStreaming) return null;
+  try {
+    const incoming = JSON.parse(value) as ConversationStore;
+    if (incoming.version !== 1 || !incoming.conversations) return null;
+    const open = state.activeId;
+    incoming.activeId = open && incoming.conversations[open] ? open : null;
+    useAppStore.setState({
+      conversations: Object.values(incoming.conversations).sort((a, b) => b.updatedAt - a.updatedAt),
+      activeId: incoming.activeId,
+      messages: incoming.activeId ? incoming.conversations[incoming.activeId].messages : [],
+    });
+    return JSON.stringify(incoming);
+  } catch {
+    return null;
+  }
+});

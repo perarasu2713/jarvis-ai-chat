@@ -23,7 +23,7 @@ import socket
 import time
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 import httpx
 
@@ -73,8 +73,20 @@ def tavily_key() -> str:
         return ""
 
 
+def _real_address(url: str) -> str:
+    """A page opened through Google Translate or a Google redirect -> the page itself."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host == "translate.google.com" or (host in ("www.google.com", "google.com") and parts.path == "/url"):
+        inner = parse_qs(parts.query)
+        for name in ("u", "url", "q"):
+            if inner.get(name, [""])[0].startswith(("http://", "https://")):
+                return inner[name][0]
+    return url
+
+
 def _row(title: Any, url: Any, text: Any, raw: Any = "", date: Any = "", score: Any = None) -> Optional[Row]:
-    url = str(url or "").strip()
+    url = _real_address(str(url or "").strip())
     if urlsplit(url).scheme not in ("http", "https"):
         return None
     return {

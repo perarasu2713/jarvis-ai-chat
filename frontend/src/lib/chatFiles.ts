@@ -291,6 +291,9 @@ const CHANGES = new RegExp(
   '\\b(search (the )?(web|internet|online)|google (it|this|for)|look\\s?up|' +
     `latest|newest|${LIVE} (today|now|right now|currently)|today'?s ${LIVE}|current(ly)? |news\\b|weather|who won|` +
     '(stock|gold|petrol|diesel|silver|bitcoin|share) (price|rate)|price of|release date|' +
+    // figures about a country or market that are counted again every month or year
+    '(installed capacity|population|gdp|inflation|unemployment|literacy rate|market (share|size|cap)|net worth|per capita|sales|exports?|imports?|statistics|stats)\\b.{0,40}\\b(of|in|for)\\b|' +
+    '(compare|comparison|difference between|vs\\.?|versus)\\b.{0,60}\\b(solar|wind|nuclear|coal|energy|power|economy|gdp|population|salary|salaries|fees|cost|prices?|phones?|laptops?|cars?|bikes?|plans?)\\b.{0,40}\\bin (india|tamil nadu|china|the us|usa|america|the uk|japan|the world|20\\d\\d)|' +
     'who(\\s+is|\'s) (the )?(current |present |new )?(cm|chief minister|pm|prime minister|president|vice president|governor|ceo|cto|chairman|captain|coach|minister|mayor|world champion)\\b|' +
     '(in|of|for|since) 202[6-9])',
   'i',
@@ -301,6 +304,28 @@ const NOT_WEB = /\b(i|i'm|im|am i|my|me)\b|^\W*(what('?s| is) )?(the )?(current 
 /** Should this question be looked up on the web, even in normal chat? */
 export function needsFreshFacts(text: string): boolean {
   return text.length < 300 && CHANGES.test(text) && !NOT_WEB.test(text);
+}
+
+const SAID = '(asked|said|told|talked|spoke|discussed|mentioned|sent|gave|given|shared|chatted|uploaded|answered|explained|wrote|decided|chose|suggested|recommended|promised)';
+const SAY = '(ask|say|tell|talk|speak|discuss|mention|send|give|share|chat|create|make|upload|answer|explain|write|decide|choose|suggest|recommend|promise|learn|study)';
+const PAST = new RegExp(
+  `\\b(did|have|had) (i|we|you|u) (\\w+ )?${SAY}\\b|` +
+    `\\b(i|we|you|u)('ve|'d)? ((had|have|just|already|previously|earlier|first|last|also|only) )*${SAID}\\b|` +
+    "\\b(do|don'?t|can|did) (you|u) (still )?(remember|recall)\\b|\\bremember (when|what|our)\\b|" +
+    '\\b(my|our|your|ur) (very )?(first|last|latest|previous|earlier|second|third|fourth|fifth|\\d+(st|nd|rd|th)) (\\w+ )?(question|message|chat|conversation|query|prompt|answer|reply|request)s?\\b|' +
+    '\\b(start|beginning|top|first part) of (this|the|our) (chat|conversation)\\b|' +
+    '\\b(this|our|past|previous|last|old|older|earlier|other) (chat|conversation|discussion)s?\\b|\\bchat history\\b|' +
+    '\\bhow many (questions|messages|things) (did|have|had|do) (i|we)\\b|' +
+    '\\b(naa?n|nee|nee?nga) (\\w+ )?(kett?[ea]n?|sonn?[ea]n?|sonn?inga|sonn?e)\\b|\\bnyabagam\\b|\\bmaine (\\w+ ){0,3}(pucha|poocha|bola|kaha|bataya)\\b|\\byaad hai\\b|' +
+    'நான்.{0,30}(கேட்ட|சொன்ன)|(ஞாபகம்|நினைவு|நினைவிரு)|मैंने.{0,30}(पूछ|कह|बताय|बोल)|याद (है|हैं)|' +
+    'ഞാൻ.{0,30}(ചോദിച്ച|പറഞ്ഞ)|ഓർമ്മ|నేను.{0,30}(అడిగ|చెప్ప)|గుర్తు|ನಾನು.{0,30}(ಕೇಳಿ|ಹೇಳಿ)|ನೆನಪ',
+  'i',
+);
+
+/** "What did I ask first?", "do you remember my exam date?": answered from the
+ * chats themselves, never from the web. Same rules as server/chat_memory.py. */
+export function asksAboutPast(text: string): boolean {
+  return text.length < 600 && PAST.test(text);
 }
 
 export function needsTools(text: string): boolean {

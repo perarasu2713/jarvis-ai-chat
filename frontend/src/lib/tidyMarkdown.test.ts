@@ -39,4 +39,10 @@ describe('tidyMarkdown', () => {
     expect(tidyMarkdown('Done【4†source】.\u200b One<br>two')).toBe('Done. One\ntwo');
     expect(tidyMarkdown('| a<br>b | c |\n|---|---|')).toBe('| a; b | c |\n|---|---|');
   });
+
+  it('spoken steps become a numbered list on screen', () => {
+    expect(tidyMarkdown('Step one: Mix it.\n\nStep two: Bake it.')).toBe('1. Mix it.\n\n2. Bake it.');
+    expect(tidyMarkdown('Step one: only one step here.')).toBe('Step one: only one step here.');
+    expect(tidyMarkdown('We take step one, then rest.')).toBe('We take step one, then rest.');
+  });
 });

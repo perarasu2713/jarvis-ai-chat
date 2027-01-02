@@ -1951,6 +1951,13 @@ def pick_files(
         return files, any(f.kind == "image" for f in files)
     new = set(new_ids or [])
     q = question or ""
+    from openjarvis.server.chat_memory import asks_about_past
+
+    # "what did I ask at the start of this chat?" is about the chat, not a file
+    if not new and asks_about_past(q) and not (_FILE_WORDS.search(q) or _DOC_WORDS.search(q) or _IMAGE_WORDS.search(q)) and not any(
+        _names_file(f.name, q.lower()) for f in files
+    ):
+        return [], False
     words = len(q.split())
     short_followup = followup and words <= 12
     explicit_image = bool(_IMAGE_WORDS.search(q))

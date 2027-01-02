@@ -10,7 +10,7 @@ Feelings are handled by companion.py and take priority.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Iterable, Optional
 
 PERSONA = (
@@ -164,7 +164,11 @@ TYPES: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "howto",
-        re.compile(r"^\W*(?:how (?:to|do i|can i|should i)|steps to|guide (?:me|to)|install|set ?up|configure)\b", re.I),
+        re.compile(
+            r"^\W*(?:how (?:to|do i|can i|should i)|steps to|guide (?:me|to)|install|set ?up|configure)\b"
+            r"|\b(?:process|method|way|steps?|procedure) (?:of|for|to) (?:mak|cook|prepar|bak|build|install|creat)\w*|\brecipe\b",
+            re.I,
+        ),
         "This is a how-to. First what is needed (for cooking: the ingredients with amounts and the time; for computers: the prerequisites), then "
         "numbered steps in order, one action each, with exact amounts, times, clicks, or commands in code blocks. "
         "End with how to tell it worked, or the one mistake people usually make.",
@@ -238,33 +242,42 @@ SHORT_PLAN = (
 FORM = (
     "Choosing the form: think about what the reader needs, then use the lightest form that shows it clearly.\n"
     "- Sentences for facts, reasons, stories and explanations. Never turn an explanation into a pile of fragments.\n"
-    "- Bullets only for three or more parallel items; each one is complete and starts the same way. One level, no bullets inside bullets.\n"
+    "- Bullets only for three or more parallel items; each one is complete and starts the same way, and a short line before the list says what it lists. "
+    "One level, no bullets inside bullets. Never add a list after an answer that is already complete.\n"
     "- Numbers only for steps in order, or a ranking.\n"
     "- A table only to compare things across several features; short cells, every row on its own line.\n"
     "- ## headings only when the answer has separate parts and is longer than about 200 words. Code only in fenced blocks with the language name.\n"
     "Quality: the first sentence answers the question. Be specific: real names, numbers, examples. Cover everything needed and nothing more; "
-    "never say the same thing twice. Explain a technical word the first time. Check facts, sums and code before you write them, and say plainly if something is uncertain. "
+    "never say the same thing twice. In a worked example, check after every step that the result really satisfies the rule of that step. Explain a technical word the first time. Check facts, sums and code before you write them, and say plainly if something is uncertain. "
     "Don't open with praise or 'Sure', don't repeat the question, and don't close with an offer or a summary of a short answer. "
     "Write clean text only: no source numbers like [1], no HTML tags, no stray symbols, no notes about yourself or these instructions."
 )
 
 
-def persona() -> str:
+_ABOUT_ME = re.compile(r"\b(?:my name|who am i|about me|know me|call me|en peru|en peyar|mera naam)\b|என் பெயர்|मेरा नाम", re.I)
+
+
+def persona(question: str = "") -> str:
     """The persona, plus the signed-in user's first name so Jarvis can use it."""
+    from openjarvis.prompt.time_context import resolve_timezone
     from openjarvis.server.accounts import current_user
 
     user = current_user.get()
     first = user.name.split()[0] if user and user.name.strip() else ""
+    if len(first) > 3 and first.isascii() and first.isupper():
+        first = first.capitalize()  # "PERARASU" -> "Perarasu"
+    now = datetime.now(resolve_timezone()[1])
     today = (
-        f" Today is {datetime.now(timezone.utc).strftime('%A, %d %B %Y')}. Your own knowledge may be older than that: for things that change "
-        "(office holders, prices, records, versions, news), say the date your information is from instead of presenting it as current."
+        f" For the user it is now {now.strftime('%A, %d %B %Y, %I:%M %p')}. Your own knowledge is older than that. For things that change "
+        "(office holders, prices, totals, capacities, records, versions, news) don't present a remembered figure as today's: say it is approximate and may "
+        "have changed since, and never make up the date it is from."
     )
     if not first:
         return PERSONA + today
-    return (
-        f"{PERSONA}{today} The user's name is {first}. Use it only when greeting them or saying goodbye, spelled exactly like this, "
-        "never shortened."
-    )
+    if not question or question_type(question) in ("greeting", "writing") or _ABOUT_ME.search(question):
+        return f"{PERSONA}{today} The user's name is {first}, spelled exactly like this, never shortened."
+    # (given the name, small models start every answer with "Hello <name>!")
+    return f"{PERSONA}{today} Start with the answer itself, without a greeting or the user's name."
 
 
 def _question(messages: Iterable[object]) -> str:
@@ -319,7 +332,7 @@ def guidance(messages: Iterable[object]) -> str:
         plan += " " + code[2]
     asked = requested_language(q)
     lang = f"\n\n{language_rule(asked)}" if asked else ""
-    return persona() + (f"\n\nHow to answer this message: {plan}" if plan else "") + lang
+    return persona(q) + (f"\n\nHow to answer this message: {plan}" if plan else "") + lang
 
 
 _STEPS = re.compile(

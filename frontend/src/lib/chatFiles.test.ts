@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { setUserScope } from './userScope';
-import { needsFreshFacts, needsTools, useAttachments, NEW_CHAT } from './chatFiles';
+import { asksAboutPast, needsFreshFacts, needsTools, useAttachments, NEW_CHAT } from './chatFiles';
 
 // Tests run outside a browser: a tiny in-memory localStorage.
 const memory = new Map<string, string>();
@@ -57,4 +57,24 @@ describe('attachments per chat', () => {
     // kept across a page reload (only finished uploads)
     expect(JSON.parse(localStorage.getItem('openjarvis-chat-files:u1') || '{}')['chat-1'][0].id).toBe('abcdabcdabcdabcd');
   });
+});
+
+describe('questions about the past', () => {
+  // the same examples as tests/server/test_chat_memory.py
+  it.each([
+    'What question did I ask at the start of this chat?', 'no, its wrong. I asked about API?', 'what did we talk about yesterday',
+    'do you remember my exam date', 'what was my first question', 'how many questions did I ask so far',
+    'show me our previous conversation', 'நான் முதலில் என்ன கேட்டேன்?', 'naan enna ketten', 'मैंने पहले क्या पूछा था',
+  ])('%s', (q) => expect(asksAboutPast(q)).toBe(true));
+  it.each([
+    'what is an API', 'explain the first law of motion', 'how do I ask for a raise', 'what should I say in an interview',
+    'gold price today in Chennai', 'who gave the first Nobel prize', 'explain chat applications', 'write a message to my manager',
+  ])('not: %s', (q) => expect(asksAboutPast(q)).toBe(false));
+});
+
+describe('figures that change are looked up', () => {
+  it.each(['compare solar and wind power in India', 'population of Chennai', 'installed capacity of solar in India', 'GDP of India', 'who is the CM of Tamil Nadu'])(
+    '%s', (q) => expect(needsFreshFacts(q)).toBe(true));
+  it.each(['what is an API', 'difference between stack and queue', 'explain DBMS normalization for 13 marks', 'compare java and python', 'explain population genetics', 'write statistics code in python'])(
+    'not: %s', (q) => expect(needsFreshFacts(q)).toBe(false));
 });

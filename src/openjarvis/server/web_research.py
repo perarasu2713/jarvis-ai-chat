@@ -92,6 +92,7 @@ ANSWER_RULES = (
     "official and newest one, with its date, and leave the outlier out (an older figure may be shown as the past value). Only when two trustworthy sources "
     "really disagree, give both and say so.\n"
     "- A figure that only a general website gives must not be a headline figure: leave it out, or say who claims it.\n"
+    "- Leave out a side detail nobody asked for when sources may count it differently (for example which number in a list of office holders someone is).\n"
     "- Don't mix up a target, a forecast and an actual value, a yearly addition and a total, or a record extreme and a typical value.\n"
     "- Check that the answer agrees with itself: the table and the text must show the same numbers, in the same units.\n"
     "- You may add well-known background without a number. If something important wasn't found, say so in one short sentence. Never guess a figure.\n"
@@ -328,6 +329,27 @@ def _json(raw: str) -> Any:
     return None
 
 
+_REWORK = re.compile(
+    r"\b(?:short(?:er|en)?|simpl(?:er|ify|e words)|briefly|in short|longer|translate|rewrite|rephrase|reword|summari[sz]e (?:it|this|that|your)|"
+    r"(?:as|in|into|make) (?:a |it (?:a |into )?)?(?:table|bullets?|points?|email|paragraph)|again|same (?:thing|answer)|(?:in|to) (?:tamil|hindi|malayalam|telugu|kannada|"
+    r"bengali|marathi|gujarati|english)|your (?:answer|reply)|above (?:answer|reply))\b|தமிழில்|हिंदी में",
+    re.I,
+)
+
+
+_ASKS = re.compile(r"\?|\d|\b(?:what|which|who|whose|when|where|why|how|is|are|does|do|did|can|compare|vs|versus|difference|price|cost|best|list|explain|tell)\b", re.I)
+
+
+def may_skip_search(question: str, follow_up: bool) -> bool:
+    """Small talk, a sum, or changing the last answer. Anything that asks for
+    facts is searched, even when the planner thinks it knows them."""
+    from openjarvis.server.quick_math import answer as exact_math
+
+    if exact_math(question) or (follow_up and _REWORK.search(question)):
+        return True
+    return len(question.split()) <= 8 and not _ASKS.search(question)
+
+
 def no_search_needed(raw: str) -> bool:
     data = _json(raw)
     return isinstance(data, dict) and data.get("searches") == []
@@ -545,7 +567,7 @@ async def _collect(stream: Any) -> str:
 
 def _history(history: Optional[Sequence[Dict[str, str]]]) -> str:
     lines = []
-    for m in list(history or [])[-4:]:
+    for m in list(history or [])[-8:]:
         who = "User" if m.get("role") == "user" else "Jarvis"
         text = " ".join(str(m.get("content") or "").split())[:700]
         if text:
@@ -585,7 +607,7 @@ async def run(
     async def talk() -> AsyncGenerator[Dict[str, Any], None]:
         """Small talk, or work on the previous answer: no search, just answer."""
         convo = [Message(role=Role.USER if m.get("role") == "user" else Role.ASSISTANT, content=str(m.get("content") or "")[:6000])
-                 for m in list(history or [])[-4:] if m.get("content")]
+                 for m in list(history or [])[-8:] if m.get("content")]
         ask_msg = Message(role=Role.USER, content=question)
         system = Message(role=Role.SYSTEM, content=f"{style.guidance([ask_msg])}\n\n{style.FORM}")
         display, text = Display(), ""
@@ -611,7 +633,9 @@ async def run(
     past = _history(history)
     prompt = (f"CONVERSATION SO FAR:\n{past}\n\n" if past else "") + f"QUESTION: {question}"
     planned = await ask(PLAN_RULES.format(today=today, month=month), prompt, 15)
-    if no_search_needed(planned):
+    # the planner may skip the search only for work on the previous answer; a
+    # question about facts is always looked up when research is on
+    if no_search_needed(planned) and may_skip_search(question, bool(history)):
         async for event in talk():
             yield event
         return

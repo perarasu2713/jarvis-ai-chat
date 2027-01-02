@@ -74,7 +74,7 @@ def test_short_request_wins_and_form_rules_are_always_there():
     g = guidance([Message(role=Role.USER, content="explain blockchain in 2 lines")])
     assert "Keep strictly to the length" in g and "## headings that" not in g
     out = _with_answer_style([Message(role=Role.USER, content="what is TCP")])[0].content
-    assert ANSWER_STYLE in out and "no source numbers like [1]" in out and "Today is " in out
+    assert ANSWER_STYLE in out and "no source numbers like [1]" in out and "For the user it is now " in out
 
 
 def test_big_answers_use_the_strongest_free_model_and_fall_back(monkeypatch):

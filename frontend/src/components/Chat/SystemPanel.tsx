@@ -13,6 +13,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
+import { useAuth } from '../../lib/auth';
 import { getBase, authHeaders } from '../../lib/api';
 
 interface EnergyData {
@@ -38,6 +39,7 @@ export function SystemPanel() {
   const savings = useAppStore((s) => s.savings);
   const toggleSystemPanel = useAppStore((s) => s.toggleSystemPanel);
   const optInEnabled = useAppStore((s) => s.optInEnabled);
+  const onCloud = useAuth((a) => !!a.config?.cloud);
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const liveEnergy = useAppStore((s) => s.liveEnergy);
   const [energy, setEnergy] = useState<EnergyData | null>(null);
@@ -211,7 +213,7 @@ export function SystemPanel() {
         </section>
 
         {/* Leaderboard / Share */}
-        <section>
+        {!onCloud && <section>
           <h4
             className="text-xs font-medium mb-2"
             style={{ color: 'var(--color-text-tertiary)' }}
@@ -268,7 +270,7 @@ export function SystemPanel() {
             <ExternalLink size={10} />
             View Leaderboard
           </a>
-        </section>
+        </section>}
       </div>
     </div>
   );

@@ -1042,6 +1042,12 @@ async def transcribe_speech(request: Request):
         except Exception as exc:  # fall back to local Whisper
             logger.warning("Gemini speech-to-text failed, using local: %s", exc)
     if backend is None:
+        if not private and cloud_stt.enabled():
+            raise HTTPException(
+                status_code=503,
+                detail="The speech service is busy right now. "
+                "Please try again in a few seconds.",
+            )
         raise HTTPException(status_code=501, detail="Speech backend not configured")
     raw_hotwords = form.get("hotwords")
     if raw_hotwords is not None and not isinstance(raw_hotwords, str):

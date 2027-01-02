@@ -2,30 +2,34 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { isPrivateOn } from '../lib/privateMode';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
 import { useAppStore } from '../lib/store';
-
+import { micProblem, recordingName, transcribeWithRetry, watchSpeech } from '../lib/speechCheck';
 
 export type SpeechState = 'idle' | 'recording' | 'transcribing';
 
 export function useSpeech() {
   const [state, setState] = useState<SpeechState>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [available, setAvailable] = useState(false);
+  // Ready until the server really says no: a check that merely failed (a
+  // restart, a weak connection) must not switch the microphone off.
+  const [available, setAvailable] = useState(true);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
 
-  // Check if speech backend is available on mount
-  useEffect(() => {
-    fetchSpeechHealth()
-      .then((health) => setAvailable(health.available))
-      .catch(() => setAvailable(false));
+  useEffect(() => watchSpeech(fetchSpeechHealth, setAvailable), []);
+
+  /** Ask the server again, now. */
+  const recheck = useCallback(async (): Promise<boolean> => {
+    const ok = await fetchSpeechHealth().then((h) => h.available, () => true);
+    setAvailable(ok);
+    return ok;
   }, []);
 
   const startRecording = useCallback(async (): Promise<void> => {
     setError(null);
 
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Microphone not supported in this browser');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setError(micProblem(null));
       return;
     }
 
@@ -63,7 +67,7 @@ export function useSpeech() {
       mediaRecorderRef.current = recorder;
       setState('recording');
     } catch (err) {
-      setError('Microphone access denied');
+      setError(micProblem(err));
       setState('idle');
     }
   }, []);
@@ -84,15 +88,18 @@ export function useSpeech() {
         streamRef.current?.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
 
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        const type = recorder.mimeType || 'audio/webm';
+        const blob = new Blob(chunksRef.current, { type });
         chunksRef.current = [];
 
         try {
           // The chosen speaking language ('auto' = detect); vocabulary hints
           // come from [speech] in config.toml.
           const chosen = useAppStore.getState().settings.voiceLanguage || 'auto';
-          const ext = (recorder.mimeType || 'audio/webm').includes('ogg') ? 'ogg' : 'webm';
-          const result = await transcribeAudio(blob, `recording.${ext}`, { language: chosen, private: isPrivateOn() });
+          // the recording is kept until it was heard: a busy moment is retried
+          const result = await transcribeWithRetry(() =>
+            transcribeAudio(blob, recordingName(type), { language: chosen, private: isPrivateOn() }),
+          );
           setState('idle');
           resolve({
             text: (result.text || '').trim(),
@@ -114,6 +121,7 @@ export function useSpeech() {
     state,
     error,
     available,
+    recheck,
     startRecording,
     stopRecording,
     isRecording: state === 'recording',

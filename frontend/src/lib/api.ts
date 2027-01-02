@@ -546,7 +546,7 @@ export async function fetchSpeechHealth(): Promise<SpeechHealth> {
     }
   }
   const res = await apiFetch(`/v1/speech/health`);
-  if (!res.ok) return { available: false };
+  if (!res.ok) throw new Error(`Speech check failed: ${res.status}`);
   return res.json();
 }
 

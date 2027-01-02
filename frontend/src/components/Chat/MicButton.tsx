@@ -5,7 +5,7 @@ interface MicButtonProps {
   state: SpeechState;
   onClick: () => void;
   disabled?: boolean;
-  reason?: 'not-enabled' | 'no-backend' | 'streaming';
+  reason?: 'not-enabled' | 'streaming';
 }
 
 export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) {
@@ -14,15 +14,13 @@ export function MicButton({ state, onClick, disabled, reason }: MicButtonProps) 
   const tooltipText =
     reason === 'not-enabled'
       ? 'Enable in Settings'
-      : reason === 'no-backend'
-        ? 'Speech backend not configured'
-        : reason === 'streaming'
-          ? 'Wait for response'
-          : state === 'recording'
-            ? 'Stop recording and send'
-            : state === 'transcribing'
-              ? 'Transcribing...'
-              : 'Voice input';
+      : reason === 'streaming'
+        ? 'Wait for response'
+        : state === 'recording'
+          ? 'Stop recording and send'
+          : state === 'transcribing'
+            ? 'Transcribing...'
+            : 'Voice input';
 
   const isInactive = disabled || state === 'transcribing';
 

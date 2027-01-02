@@ -20,11 +20,13 @@ import {
   Brain,
   RefreshCw,
 } from 'lucide-react';
+import { readScoped, saveScoped } from '../lib/userScope';
 import { useAppStore, type ThemeMode } from '../lib/store';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
 import {
   checkHealth,
   fetchSpeechHealth,
+  fetchVoiceEngines,
   fetchTtsHealth,
   getMemoryStats,
   getInferenceSource,
@@ -296,6 +298,8 @@ export function SettingsPage() {
   const serverInfo = useAppStore((s) => s.serverInfo);
   const [healthy, setHealthy] = useState<boolean | null>(null);
   const [speechBackendAvailable, setSpeechBackendAvailable] = useState<boolean | null>(null);
+  const [speechNote, setSpeechNote] = useState('');
+  const [canSpeak, setCanSpeak] = useState(false);
   const [ttsBackend, setTtsBackend] = useState<{ available: boolean; backend?: string; voice_id?: string } | null>(null);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
   const refreshMics = useCallback(() => {
@@ -405,8 +409,18 @@ export function SettingsPage() {
   useEffect(() => {
     checkHealth().then(setHealthy);
     fetchSpeechHealth()
-      .then((h) => setSpeechBackendAvailable(h.available))
-      .catch(() => setSpeechBackendAvailable(false));
+      .then((h) => {
+        setSpeechBackendAvailable(h.available);
+        setSpeechNote(h.available ? '' : h.reason || '');
+      })
+      .catch((err) => {
+        setSpeechBackendAvailable(false);
+        setSpeechNote(err instanceof Error ? err.message : 'The server did not answer');
+      });
+    // the multilingual voices speak without a separate voice backend
+    fetchVoiceEngines()
+      .then((engines) => setCanSpeak(Object.values(engines).some(Boolean)))
+      .catch(() => {});
     fetchTtsHealth()
       .then((h) => setTtsBackend(h))
       .catch(() => setTtsBackend({ available: false }));
@@ -418,7 +432,7 @@ export function SettingsPage() {
   };
 
   const handleExport = () => {
-    const data = localStorage.getItem('openjarvis-conversations') || '{}';
+    const data = readScoped('conversations') || '{}';
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -440,7 +454,12 @@ export function SettingsPage() {
         try {
           const data = JSON.parse(ev.target?.result as string);
           if (data.version === 1) {
-            localStorage.setItem('openjarvis-conversations', JSON.stringify(data));
+            // added to the chats that are here, not instead of them
+            const now = JSON.parse(readScoped('conversations') || '{}');
+            saveScoped('conversations', JSON.stringify({
+              ...now, version: 1, activeId: now.activeId ?? null,
+              conversations: { ...data.conversations, ...now.conversations },
+            }));
             useAppStore.getState().loadConversations();
             showSaved();
           }
@@ -458,8 +477,7 @@ export function SettingsPage() {
       setTimeout(() => setConfirmClear(false), 3000);
       return;
     }
-    localStorage.removeItem('openjarvis-conversations');
-    useAppStore.getState().loadConversations();
+    useAppStore.getState().clearConversations();
     setConfirmClear(false);
     showSaved();
   };
@@ -996,17 +1014,18 @@ export function SettingsPage() {
                 <span
                   className="w-2 h-2 rounded-full"
                   style={{
-                    background: ttsBackend?.available ? 'var(--color-success)' : 'var(--color-text-tertiary)',
+                    background: ttsBackend?.available || canSpeak ? 'var(--color-success)' : 'var(--color-text-tertiary)',
                   }}
                 />
                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                   {ttsBackend === null ? 'Checking...'
                     : ttsBackend.available ? `${ttsBackend.backend}${ttsBackend.voice_id ? ` / ${ttsBackend.voice_id}` : ''}`
+                    : canSpeak ? 'Ready'
                     : 'Not configured'}
                 </span>
               </div>
             </SettingRow>
-            <SettingRow label="Backend status" description="Requires Whisper, Deepgram, or another speech backend">
+            <SettingRow label="Hearing you" description="Turns what you say into text">
               <div className="flex items-center gap-2">
                 <span
                   className="w-2 h-2 rounded-full"
@@ -1018,14 +1037,14 @@ export function SettingsPage() {
                 />
                 <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>
                   {speechBackendAvailable === null ? 'Checking...'
-                    : speechBackendAvailable ? 'Available'
-                    : 'Not configured'}
+                    : speechBackendAvailable ? 'Ready'
+                    : 'Not ready'}
                 </span>
               </div>
             </SettingRow>
             {!speechBackendAvailable && speechBackendAvailable !== null && (
               <div className="text-xs mt-2 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
-                Set up a speech backend to use voice input.
+                {speechNote || 'The server has no way to hear speech yet.'}{' '}
                 See the <a href="https://open-jarvis.github.io/OpenJarvis/user-guide/tools/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>documentation</a> for details.
               </div>
             )}

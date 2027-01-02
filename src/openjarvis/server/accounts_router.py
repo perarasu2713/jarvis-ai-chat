@@ -13,7 +13,7 @@ import secrets
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Deque, Dict, Iterable, Optional
+from typing import Deque, Dict, Iterable, Optional, Tuple
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -44,6 +44,7 @@ data_router = APIRouter(prefix="/v1/me", tags=["accounts"])
 
 DATA_KEYS = {"conversations", "chat-files"}
 MAX_DATA = 25 * 1024 * 1024
+_save_locks = [threading.Lock() for _ in range(16)]
 
 
 # ── simple rate limit (per client + action) ─────────────────────────────
@@ -331,10 +332,15 @@ async def reset(body: ResetBody, request: Request):
 
 
 @data_router.get("/data/{key}")
-async def get_data(key: str, request: Request):
+async def get_data(key: str, request: Request, since: float = 0):
+    """``since``: only send the data if it was saved after that time."""
     user = _signed_in(request)
     if key not in DATA_KEYS:
         raise HTTPException(status_code=404, detail="Unknown data")
+    if since:
+        updated = await asyncio.to_thread(get_accounts().data_updated, user.id, key)
+        if updated <= since:
+            return {"value": None, "updated": updated, "unchanged": True}
     got = get_accounts().get_data(user.id, key)
     return {"value": got[0] if got else None, "updated": got[1] if got else 0}
 
@@ -346,8 +352,25 @@ async def put_data(key: str, body: DataBody, request: Request):
         raise HTTPException(status_code=404, detail="Unknown data")
     if len(body.value) > MAX_DATA:
         raise HTTPException(status_code=413, detail="Too much data to save.")
-    updated = await asyncio.to_thread(get_accounts().put_data, user.id, key, body.value)
-    return {"ok": True, "updated": updated}
+    value = body.value
+    if key != "conversations":
+        updated = await asyncio.to_thread(get_accounts().put_data, user.id, key, value)
+        return {"ok": True, "updated": updated}
+
+    # chats made on another device since this browser loaded are kept too
+    def save() -> Tuple[float, str]:
+        from openjarvis.server.chat_memory import merge_stores
+
+        with _save_locks[user.id % len(_save_locks)]:
+            had = get_accounts().get_data(user.id, key)
+            merged = merge_stores(had[0] if had else None, value)
+            if len(merged) > MAX_DATA:
+                merged = value
+            return get_accounts().put_data(user.id, key, merged), merged
+
+    updated, merged = await asyncio.to_thread(save)
+    # the page shows the other device's chats as soon as it gets them back
+    return {"ok": True, "updated": updated, **({"value": merged} if merged != value else {})}
 
 
 # ── the gate ────────────────────────────────────────────────────────────

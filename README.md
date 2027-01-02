@@ -98,6 +98,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
 ### 💬 Chat that fits the question
 
 - **The answer's shape and length follow the question.** A fact gets one clear line, a choice gets a pick with reasons, "difference between" gets a comparison table, and "explain for 13 marks" gets a full exam answer.
+- **Remembers.** Jarvis knows the whole chat, however long it is, and finds what you said in earlier chats ("what did we discuss last week?", "when is my exam?"). It reads your own saved chats, so deleting a chat removes it from memory.
 - **Looks up what changes.** Prices, news, results and who holds an office are checked on the web, even in normal chat.
 - **The strongest free model** writes the long, detailed answers, with faster models as backup.
 - **Code answers are complete:** runnable code, an explanation, a dry run and the complexity.
@@ -546,6 +547,7 @@ flowchart LR
 - **Sessions** use HttpOnly cookies, and changing a password signs out every device.
 - **Every request** for a chat, file or picture is checked against the signed-in account.
 - **Reset codes** work once, expire after 30 minutes and allow a limited number of tries.
+- **Memory is private.** Each person's earlier chats are searched only for that person.
 - **Visitors are separated from the owner.** They can't reach the owner's memory, settings, tools or connected accounts.
 - **Keys stay out of the repository,** and are never sent to the browser.
 - **Uploaded files and web pages** are treated as untrusted content, and Deep Research can only open public websites.
@@ -558,8 +560,8 @@ flowchart LR
 
 | Suite | Covers |
 |---|---|
-| **800+ server tests** (pytest) | Accounts, privacy, files, voice, pictures, model switching |
-| **200 frontend tests** (Vitest) | Chat logic, uploads, pictures, voice |
+| **900+ server tests** (pytest) | Accounts, privacy, files, voice, pictures, model switching |
+| **240+ frontend tests** (Vitest) | Chat logic, uploads, pictures, voice |
 | **Browser checks** (Playwright) | Sign-up, password reset, voice, folders, pictures and recovery after a server wipe, using stand-in AI services |
 
 ```bash

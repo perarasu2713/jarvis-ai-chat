@@ -14,6 +14,8 @@ export interface ChatRequest {
   private?: boolean;
   /** The question was spoken (language code): the reply is written to be read aloud. */
   voice?: string;
+  /** Which saved chat this is (Jarvis can also look things up in the earlier ones). */
+  conversation_id?: string;
 }
 
 export async function* streamChat(

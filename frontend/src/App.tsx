@@ -48,6 +48,8 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   // the analytics/giveaway question is for the owner only, not for visitors
   const isOwner = useAuth((s) => s.user?.is_owner ?? true);
+  // (and not on the live website, where it is somebody else's contest)
+  const onCloud = useAuth((s) => !!s.config?.cloud);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
   const savings = useAppStore((s) => s.savings);
   // the daily welcome comes first; other pop-ups wait for it
@@ -211,7 +213,7 @@ export default function App() {
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && !welcoming && isOwner && (
+      {optInModalOpen && !welcoming && isOwner && !onCloud && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

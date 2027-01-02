@@ -496,3 +496,19 @@ def test_rounded_figures_count_as_confirmed():
 )
 def test_source_names_are_readable(title, url, want):
     assert web_research.nice_title(title, url) == want
+
+
+def test_facts_are_always_looked_up_when_research_is_on():
+    for q in ("compare solar and wind power in India", "which is cheaper?", "explain solar energy", "solar capacity 2026"):
+        assert not web_research.may_skip_search(q, True), q
+    for q in ("make it shorter", "translate that to Tamil", "put it in a table", "thanks a ton mate"):
+        assert web_research.may_skip_search(q, True), q
+    assert not web_research.may_skip_search("make it shorter please, what is 5G?", False)
+
+
+def test_a_translated_page_is_credited_to_the_real_website():
+    from openjarvis.server import web_search
+
+    row = web_search._row("CM", "https://translate.google.com/translate?u=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FChief_Minister&hl=hi&sl=en", "x")
+    assert row["url"] == "https://en.wikipedia.org/wiki/Chief_Minister"
+    assert web_search._row("x", "https://example.com/?u=https://evil.test", "x")["url"].startswith("https://example.com")
