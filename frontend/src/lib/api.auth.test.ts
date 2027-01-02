@@ -356,3 +356,11 @@ describe('tool credentials', () => {
     );
   });
 });
+
+describe('the API URL setting', () => {
+  it('an email filled in by a password manager is never used as the address', async () => {
+    const { cleanApiUrl } = await import('./api');
+    for (const bad of ['me@example.com', 'https://me:pw@example.com', 'localhost:8000', '/settings', ' ', undefined]) expect(cleanApiUrl(bad)).toBe('');
+    expect(cleanApiUrl('http://localhost:8000/')).toBe('http://localhost:8000');
+  });
+});

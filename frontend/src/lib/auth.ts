@@ -6,6 +6,7 @@
  * sees or stores it.
  */
 import { create } from 'zustand';
+import { useOwnServerOnly } from './api';
 import { clearUserData, flushAll, loadUserData, setUserScope } from './userScope';
 
 export interface AuthUser {
@@ -109,6 +110,12 @@ async function enter(user: AuthUser): Promise<void> {
 export async function startAuth(): Promise<void> {
   const config = await call<AuthConfig>('/v1/auth/config').catch(() => null);
   useAuth.setState({ config });
+  if (config?.cloud) {
+    useOwnServerOnly(true);
+    const { useAppStore } = await import('./store');
+    const { settings, updateSettings } = useAppStore.getState();
+    if (settings.apiUrl || settings.apiKey) updateSettings({ apiUrl: '', apiKey: '' });
+  }
   try {
     const { user } = await call<{ user: AuthUser }>('/v1/auth/me');
     await enter(user);

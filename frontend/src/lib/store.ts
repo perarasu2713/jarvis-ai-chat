@@ -15,6 +15,7 @@ import type {
   ToolCallInfo,
   TokenUsage,
 } from '../types';
+import { cleanApiUrl } from './api';
 import type { ManagedAgent } from './api';
 import { isEmbedOnlyModel } from './model-capabilities';
 import { serializeToolCallArguments } from './tool-call';
@@ -176,6 +177,13 @@ function loadSettings(): Settings {
       saved.voiceOutputEnabled = true;
     }
     const merged: Settings = { ...defaults, ...saved };
+    if (merged.apiUrl && !cleanApiUrl(merged.apiUrl)) {
+      // not an address: a password manager filled in the email, and very
+      // likely the password below it. Neither belongs here.
+      merged.apiUrl = '';
+      merged.apiKey = '';
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
+    }
     if (!['voice', 'always', 'never'].includes(merged.voiceReplyMode)) {
       merged.voiceReplyMode = 'voice';
     }

@@ -77,12 +77,33 @@ export async function initApiBase(): Promise<void> {
 
 const DESKTOP_API_FALLBACK = 'http://127.0.0.1:8000';
 
+/** A real server address ("http://localhost:8000"), or ''. Browsers' password
+ * managers have filled an email address into that box: then every request went
+ * to a page that doesn't exist (error 405). */
+export function cleanApiUrl(value: unknown): string {
+  const text = String(value ?? '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(text)) return '';
+  try {
+    const url = new URL(text);
+    return url.username || url.password || !url.hostname ? '' : text;
+  } catch {
+    return '';
+  }
+}
+
+// The live website is its own server: no other address or key applies there.
+let ownServerOnly = false;
+export function useOwnServerOnly(on: boolean): void {
+  ownServerOnly = on;
+}
+
 const getSettingsApiUrl = (): string => {
+  if (ownServerOnly) return '';
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed.apiUrl) return parsed.apiUrl.replace(/\/+$/, '');
+      return cleanApiUrl(parsed.apiUrl);
     }
   } catch {}
   return '';
@@ -102,6 +123,7 @@ export const getBase = (): string => {
 // same settings blob as the API URL, with an optional build-time env override.
 // Returns '' when unset, so a keyless local server keeps working unchanged.
 export const getApiKey = (): string => {
+  if (ownServerOnly) return '';
   try {
     const raw = localStorage.getItem('openjarvis-settings');
     if (raw) {

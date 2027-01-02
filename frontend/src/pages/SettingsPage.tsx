@@ -20,6 +20,7 @@ import {
   Brain,
   RefreshCw,
 } from 'lucide-react';
+import { useAuth } from '../lib/auth';
 import { readScoped, saveScoped } from '../lib/userScope';
 import { useAppStore, type ThemeMode } from '../lib/store';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
@@ -298,6 +299,7 @@ export function SettingsPage() {
   const serverInfo = useAppStore((s) => s.serverInfo);
   const [healthy, setHealthy] = useState<boolean | null>(null);
   const [speechBackendAvailable, setSpeechBackendAvailable] = useState<boolean | null>(null);
+  const onCloud = useAuth((a) => !!a.config?.cloud);
   const [speechNote, setSpeechNote] = useState('');
   const [canSpeak, setCanSpeak] = useState(false);
   const [ttsBackend, setTtsBackend] = useState<{ available: boolean; backend?: string; voice_id?: string } | null>(null);
@@ -610,9 +612,15 @@ export function SettingsPage() {
                 </span>
               </div>
             </SettingRow>
+            {/* (the live website is its own server: nothing to set there) */}
+            {!onCloud && <>
             <SettingRow label="API URL" description="Set if backend runs on a different port or host">
               <input
-                type="text"
+                type="url"
+                name="jarvis-server-address"
+                autoComplete="off"
+                data-1p-ignore
+                data-lpignore="true"
                 value={settings.apiUrl}
                 onChange={(e) => { updateSettings({ apiUrl: e.target.value }); showSaved(); }}
                 placeholder="http://localhost:8000"
@@ -630,7 +638,10 @@ export function SettingsPage() {
                 value={settings.apiKey}
                 onChange={(e) => { updateSettings({ apiKey: e.target.value }); showSaved(); }}
                 placeholder="OPENJARVIS_API_KEY"
-                autoComplete="off"
+                name="jarvis-server-key"
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
                 className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                 style={{
                   background: 'var(--color-bg-secondary)',
@@ -639,6 +650,7 @@ export function SettingsPage() {
                 }}
               />
             </SettingRow>
+            </>}
           </Section>
 
           {/* Inference source */}
