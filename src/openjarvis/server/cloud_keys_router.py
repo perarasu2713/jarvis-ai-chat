@@ -56,6 +56,8 @@ async def key_status() -> Dict[str, bool]:
 
     out = {name: bool(keys.get(name)) for name in KEY_NAMES}
     out["NIM_API_KEY"] = bool(nim_api_key())
+    for name in ("CLOUDFLARE_API_TOKEN", "TAVILY_API_KEY"):
+        out[name] = bool(keys.get(name))
     return out
 
 

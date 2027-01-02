@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { speakChunk, VoiceUnavailable, fetchTtsHealth, fetchVoiceEngines } from './api';
 import { detectTextLang, langByCode } from './voiceLang';
 import { toSpeakableText } from './message-text';
+import { maleVoice, shape } from './voiceShape';
 
 export type TtsState = 'idle' | 'loading' | 'speaking';
 
@@ -127,7 +128,16 @@ let token = 0;
 let healthProbe: Promise<void> | null = null;
 
 /** A sentence to play: audio from Jarvis's voice, or text for the browser's own voice. */
-type Item = Blob | { browser: string; lang: string };
+type Item = { blob: Blob; rate: number } | { browser: string; lang: string; male?: SpeechSynthesisVoice };
+
+/** The server's own male voice can't be reached: this device's male voice, if it
+ * has one for this text, starts at once and needs no internet. */
+let serverHasNoMale = false;
+function deviceMale(text: string, hint: string): SpeechSynthesisVoice | undefined {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+  const info = langByCode(detectTextLang(text, hint));
+  return synth && info ? maleVoice(synth.getVoices(), info.bcp47) : undefined;
+}
 
 let voiceOpts: { speed: number; volume: number; gender: 'female' | 'male' } = { speed: 1, volume: 1, gender: 'female' };
 let browserSpeaking = false;
@@ -230,21 +240,25 @@ function fail(s: Session, set: SetFn, message: string): void {
 
 function playNext(s: Session, set: SetFn): void {
   if (!isCurrent(s) || s.playing) return;
-  const blob = s.ready.shift();
-  if (!blob) {
+  const item = s.ready.shift();
+  if (!item) {
     finish(s, set);
     return;
   }
   s.playing = true;
   releaseAudio();
-  if (!(blob instanceof Blob)) {
-    playWithBrowser(s, set, blob);
+  if ('browser' in item) {
+    playWithBrowser(s, set, item);
     return;
   }
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(item.blob);
   objectUrl = url;
   const el = new Audio(url);
   el.volume = voiceOptions().volume;
+  if (item.rate !== 1) {
+    el.defaultPlaybackRate = item.rate;
+    el.playbackRate = item.rate;
+  }
   audio = el;
 
   el.onended = () => {
@@ -271,11 +285,13 @@ function playNext(s: Session, set: SetFn): void {
 }
 
 /** Last resort: the browser's own voice (when Jarvis's voices can't be reached). */
-function playWithBrowser(s: Session, set: SetFn, item: { browser: string; lang: string }): void {
+function playWithBrowser(s: Session, set: SetFn, item: { browser: string; lang: string; male?: SpeechSynthesisVoice }): void {
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
   const info = langByCode(item.lang) || langByCode('en')!;
   const voices = synth?.getVoices() || [];
   const voice =
+    item.male ||
+    (voiceOptions().gender === 'male' ? maleVoice(voices, info.bcp47) : undefined) ||
     voices.find((v) => v.lang.toLowerCase() === info.bcp47.toLowerCase()) ||
     voices.find((v) => v.lang.toLowerCase().startsWith(info.code));
   if (!synth || (!voice && info.code !== 'en')) {
@@ -283,7 +299,7 @@ function playWithBrowser(s: Session, set: SetFn, item: { browser: string; lang: 
     return;
   }
   const u = new SpeechSynthesisUtterance(item.browser);
-  u.lang = info.bcp47;
+  u.lang = item.male?.lang || info.bcp47;
   if (voice) u.voice = voice;
   u.rate = voiceOptions().speed;
   u.volume = voiceOptions().volume;
@@ -317,12 +333,29 @@ function pump(s: Session, set: SetFn): void {
   const ac = new AbortController();
   controller = ac;
   const opts = voiceOptions();
-  speakChunk(text, { lang: s.lang || 'auto', gender: opts.gender, speed: opts.speed, signal: ac.signal }).then(
-    (r) => {
+  const own = serverHasNoMale && opts.gender === 'male' ? deviceMale(text, s.lang) : undefined;
+  if (own) {
+    s.synthBusy = false;
+    controller = null;
+    s.ready.push({ browser: text, lang: detectTextLang(text, s.lang), male: own });
+    playNext(s, set);
+    pump(s, set);
+    return;
+  }
+  speakChunk(text, { lang: s.lang || 'auto', gender: opts.gender, speed: opts.speed, signal: ac.signal }).then(async (r): Promise<Item> => {
+    if (r.asAsked) return { blob: r.blob, rate: 1 };
+    if (opts.gender === 'male') {
+      serverHasNoMale = true;
+      const male = deviceMale(text, s.lang);
+      if (male) return { browser: text, lang: detectTextLang(text, s.lang), male };
+    }
+    return shape(r.blob, opts.gender, opts.speed);
+  }).then(
+    (item) => {
       if (!isCurrent(s)) return;
       s.synthBusy = false;
       if (controller === ac) controller = null;
-      s.ready.push(r.blob);
+      s.ready.push(item);
       playNext(s, set);
       pump(s, set);
     },
@@ -366,6 +399,7 @@ export const useTtsStore = create<TtsStore>((set) => ({
 
   ensureHealth: () => {
     if (healthProbe) return healthProbe;
+    if (typeof window !== 'undefined') window.speechSynthesis?.getVoices(); // starts loading them
     healthProbe = Promise.all([
       fetchVoiceEngines().catch(() => ({}) as Record<string, boolean>),
       fetchTtsHealth().catch(() => ({ available: false })),
@@ -415,6 +449,7 @@ export function __resetTtsForTests(): void {
   teardown();
   token = 0;
   healthProbe = null;
+  serverHasNoMale = false;
   voiceOpts = { speed: 1, volume: 1, gender: 'female' };
   useTtsStore.setState({
     state: 'idle',

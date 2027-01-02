@@ -39,7 +39,17 @@ export function lastPicture(messages: { role: string; content: string }[]): stri
   return undefined;
 }
 
+const MAYBE_PICTURE =
+  /[^\u0000-\u024f\s]|\b(image|picture|pic|photo|photograph|drawing|draw|paint|painting|sketch|illustrat|artwork|art|logo|poster|wallpaper|icon|banner|thumbnail|portrait|cartoon|anime|avatar|sticker|meme|flyer|graphic|clip ?art|infographic|comic|render|selfie|mascot|emblem|cover|visuali[sz]e|imagine)/i;
+
+/** Could the server say yes? Most questions can't be about a picture, and
+ * asking anyway made every answer wait for one more trip. */
+export function mayBePicture(text: string, afterPicture: boolean): boolean {
+  return afterPicture || MAYBE_PICTURE.test(text);
+}
+
 export async function asksForPicture(text: string, afterPicture: boolean): Promise<boolean> {
+  if (!mayBePicture(text, afterPicture)) return false;
   try {
     const q = new URLSearchParams({ q: text.slice(0, 2000), after_picture: String(afterPicture) });
     const res = await fetch(`${getBase()}/v1/images/wants?${q}`, { headers: authHeaders() });

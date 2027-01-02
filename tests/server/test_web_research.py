@@ -322,7 +322,7 @@ def test_gemini_closing_quietly_is_noticed(monkeypatch):
     real = httpx.AsyncClient
     monkeypatch.setattr(cloud_router, "_load_keys", lambda: {"GEMINI_API_KEY": "k"})
     for finish, want in (("STOP", ["STOP"]), (None, ["CUT"])):
-        monkeypatch.setattr(cloud_router.httpx, "AsyncClient", lambda timeout=0, f=finish: real(transport=reply(f)))
+        monkeypatch.setattr(cloud_router.httpx, "AsyncClient", lambda f=finish, **kw: real(transport=reply(f)))
         why = []
 
         async def go():
@@ -361,7 +361,7 @@ def test_an_owner_with_no_connected_data_gets_web_research(monkeypatch):
         def close(self):
             pass
 
-    async def run(question, engine, model="", history=None):
+    async def run(question, engine, model="", history=None, quick=False):
         yield {"type": "synthesis", "text": f"web:{question}:{len(history)}"}
         yield {"type": "done", "usage": {}}
 

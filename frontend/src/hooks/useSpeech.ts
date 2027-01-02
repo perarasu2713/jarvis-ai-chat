@@ -2,7 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react';
 import { isPrivateOn } from '../lib/privateMode';
 import { transcribeAudio, fetchSpeechHealth } from '../lib/api';
 import { useAppStore } from '../lib/store';
-import { micProblem, recordingName, transcribeWithRetry, watchSpeech } from '../lib/speechCheck';
+import { micProblem, recordingName, smallWav, transcribeWithRetry, watchSpeech } from '../lib/speechCheck';
 
 export type SpeechState = 'idle' | 'recording' | 'transcribing';
 
@@ -96,9 +96,10 @@ export function useSpeech() {
           // The chosen speaking language ('auto' = detect); vocabulary hints
           // come from [speech] in config.toml.
           const chosen = useAppStore.getState().settings.voiceLanguage || 'auto';
+          const sound = await smallWav(blob);
           // the recording is kept until it was heard: a busy moment is retried
           const result = await transcribeWithRetry(() =>
-            transcribeAudio(blob, recordingName(type), { language: chosen, private: isPrivateOn() }),
+            transcribeAudio(sound ?? blob, sound ? 'recording.wav' : recordingName(type), { language: chosen, private: isPrivateOn() }),
           );
           setState('idle');
           resolve({

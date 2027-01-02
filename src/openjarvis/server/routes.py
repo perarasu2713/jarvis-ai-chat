@@ -466,7 +466,8 @@ async def _with_memory(messages: list[Message], req, model: str) -> list[Message
 
     try:
         # reading the saved chats must never hold up an answer for long
-        return await asyncio.wait_for(asyncio.to_thread(prepare, True), timeout=6)
+        allowed = bool(getattr(req, "use_memory", True))
+        return await asyncio.wait_for(asyncio.to_thread(prepare, allowed), timeout=4)
     except asyncio.TimeoutError:
         logging.getLogger("openjarvis.server").warning(
             "saved chats took too long to read; answering from this chat"
@@ -508,7 +509,9 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
     newest = next(
         (m.content for m in reversed(request_body.messages) if m.role == "user"), ""
     )
-    if not request_body.tools and asks_about_past(newest or ""):
+    from openjarvis.server.public_access import on_cloud_host
+
+    if not request_body.tools and (on_cloud_host() or asks_about_past(newest or "")):
         # "what did I ask first?": answered from the chats, not with tools
         request_body.direct = True
     use_server_agent = (

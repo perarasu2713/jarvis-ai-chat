@@ -248,7 +248,7 @@ FORM = (
     "- A table only to compare things across several features; short cells, every row on its own line.\n"
     "- ## headings only when the answer has separate parts and is longer than about 200 words. Code only in fenced blocks with the language name.\n"
     "Quality: the first sentence answers the question. Be specific: real names, numbers, examples. Cover everything needed and nothing more; "
-    "never say the same thing twice. In a worked example, check after every step that the result really satisfies the rule of that step. Explain a technical word the first time. Check facts, sums and code before you write them, and say plainly if something is uncertain. "
+    "never say the same thing twice. In a worked example, check after every step that the result really satisfies the rule of that step; when numbers are calculated, write out the calculation for every value you give (never 'repeat for the rest' followed by results you did not work out), and prefer a small example you can finish. Explain a technical word the first time. Check facts, sums and code before you write them, and say plainly if something is uncertain. "
     "Don't open with praise or 'Sure', don't repeat the question, and don't close with an offer or a summary of a short answer. "
     "Write clean text only: no source numbers like [1], no HTML tags, no stray symbols, no notes about yourself or these instructions."
 )

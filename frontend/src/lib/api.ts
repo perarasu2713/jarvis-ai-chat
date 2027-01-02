@@ -512,7 +512,7 @@ export class VoiceUnavailable extends Error {}
 export async function speakChunk(
   text: string,
   opts: { lang?: string; gender?: 'female' | 'male'; speed?: number; signal?: AbortSignal } = {},
-): Promise<{ blob: Blob; lang: string; engine: string }> {
+): Promise<{ blob: Blob; lang: string; engine: string; asAsked: boolean }> {
   let res: Response;
   try {
     res = await apiFetch(`/v1/speech/speak`, {
@@ -533,6 +533,8 @@ export async function speakChunk(
     blob: await res.blob(),
     lang: res.headers.get('X-Voice-Lang') || opts.lang || 'en',
     engine: res.headers.get('X-Voice-Engine') || '',
+    // false: a voice with one speed and no male version answered
+    asAsked: res.headers.get('X-Voice-As-Asked') !== '0',
   };
 }
 

@@ -4,7 +4,7 @@ import { MessageBubble } from './MessageBubble';
 import { InputArea } from './InputArea';
 import { StreamingDots } from './StreamingDots';
 import { useAppStore } from '../../lib/store';
-import { setVoiceOptions, useTtsStore } from '../../lib/tts';
+import { useTtsStore } from '../../lib/tts';
 import { Database, X, ChevronDown, Loader2, FileText, ScanText, GraduationCap, Calculator } from 'lucide-react';
 import { Halo } from '../ui/Halo';
 import { useAuth } from '../../lib/auth';
@@ -39,9 +39,6 @@ export function ChatArea() {
   // question was typed or spoken. This component only makes sure the TTS
   // backend is probed early, so the Speak buttons appear without delay.
   const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
-  const voiceSpeed = useAppStore((s) => s.settings.voiceSpeed);
-  const voiceVolume = useAppStore((s) => s.settings.voiceVolume);
-  const voiceGender = useAppStore((s) => s.settings.voiceGender);
   useEffect(() => {
     if (!voiceOutputEnabled) {
       // Turning voice off is a global mute: silence anything in progress.
@@ -50,9 +47,6 @@ export function ChatArea() {
     }
     useTtsStore.getState().ensureHealth();
   }, [voiceOutputEnabled]);
-  useEffect(() => {
-    setVoiceOptions({ speed: voiceSpeed, volume: voiceVolume, gender: voiceGender });
-  }, [voiceSpeed, voiceVolume, voiceGender]);
   const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
 
   // Check if any data sources are connected

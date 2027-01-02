@@ -40,6 +40,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from openjarvis.server.http_pool import shared
+
 logger = logging.getLogger("openjarvis.server.image_gen")
 
 SIZES = {"square": (1024, 1024), "landscape": (1344, 768), "portrait": (768, 1344)}
@@ -177,7 +179,7 @@ PLANNER_RULES = """You prepare requests for a text-to-image model (FLUX). Read t
 - If a PREVIOUS PICTURE PROMPT is given and the message changes or continues it ("make it blue", "add a dog", "again", "now at night"), write the full previous prompt again with only that change applied. If the message asks for a new, unrelated picture, ignore the previous one.
 - "shape": "landscape" for desktop wallpapers, banners, thumbnails, scenery and wide scenes; "portrait" for phone wallpapers, posters, book covers and full-body people; otherwise "square". Follow any size or ratio the user names.
 - "count": how many pictures they asked for (1 to 4; default 1).
-- "title": 2 to 6 words naming the picture, in the user's language."""
+- "title": 2 to 6 words naming the picture, in the language the USER MESSAGE is written in (an English message gets an English title)."""
 
 
 def _parse_json(raw: str) -> Dict[str, Any]:
@@ -208,7 +210,7 @@ async def _gemini_json(client: httpx.AsyncClient, system: str, parts: List[Dict[
         payload = json.loads(json.dumps(body))
         if thinking:
             payload["generationConfig"]["thinkingConfig"] = thinking
-        r = await client.post(url, json=payload, headers={"x-goog-api-key": key})
+        r = await client.post(url, json=payload, headers={"x-goog-api-key": key}, timeout=25)
         if r.status_code == 400 and thinking:
             continue  # this model doesn't take that setting
         r.raise_for_status()
@@ -731,6 +733,14 @@ def picture_path(pid: str) -> Optional[Path]:
     return p if p.exists() else None
 
 
+# Words to be spelled or things to be counted can come out wrong: those pictures
+# are checked (and drawn again if needed), which takes a few seconds. The others
+# are shown as soon as they are drawn.
+_EXACT = re.compile(
+    r"[\"“”']\w[^\"“”']*[\"“”']|\b(?:text|words?|letters?|written|saying|says|quote|caption|slogan|title|name[ds]?|logo|poster|banner|flyer|invitation|card|exactly|two|three|four|five|six|seven|eight|nine|ten|[2-9]|\d\d)\b",
+    re.I,
+)
+
 # ── the whole job ────────────────────────────────────────────────────────
 
 
@@ -753,7 +763,7 @@ async def make_pictures(request: str, previous_id: str = "", check_quality: bool
     if previous_id:
         meta = load_meta(previous_id)
         previous = (meta or {}).get("prompt", "")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=15)) as client:
+    async with shared() as client:
         plan = await plan_picture(request, previous, client)
         if not plan.image:
             return Result("not_image", planned_by=plan.planned_by)
@@ -764,7 +774,8 @@ async def make_pictures(request: str, previous_id: str = "", check_quality: bool
         async def one(i: int) -> Optional[Dict[str, Any]]:
             seed = secrets.randbelow(2**31 - 1) + 1
             got = await draw(plan.prompt, plan.shape, seed, client)
-            score, missing = (await check(client, request, plan.prompt, got.data)) if check_quality else (-1, "")
+            careful = check_quality and bool(_EXACT.search(request) or '"' in plan.prompt)
+            score, missing = (await check(client, request, plan.prompt, got.data)) if careful else (-1, "")
             if 0 <= score < 7 and missing and time.time() - started < 60:
                 # one more try with what was missing stressed; keep the better one
                 retry_prompt = f"{plan.prompt} IMPORTANT, must be clearly visible: {missing}."

@@ -13,6 +13,7 @@ import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
 import { useAppStore } from './lib/store';
 import { fetchModels, fetchServerInfo, fetchSavings, submitSavings, isTauri } from './lib/api';
+import { setVoiceOptions } from './lib/tts';
 import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
@@ -48,6 +49,13 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   // the analytics/giveaway question is for the owner only, not for visitors
   const isOwner = useAuth((s) => s.user?.is_owner ?? true);
+  const voiceSpeed = useAppStore((s) => s.settings.voiceSpeed);
+  const voiceVolume = useAppStore((s) => s.settings.voiceVolume);
+  const voiceGender = useAppStore((s) => s.settings.voiceGender);
+  // here, not in the chat page: the samples in Settings use them too
+  useEffect(() => {
+    setVoiceOptions({ speed: voiceSpeed, volume: voiceVolume, gender: voiceGender });
+  }, [voiceSpeed, voiceVolume, voiceGender]);
   // (and not on the live website, where it is somebody else's contest)
   const onCloud = useAuth((s) => !!s.config?.cloud);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);

@@ -165,6 +165,8 @@ def _local(text: str, lang: str, speed: float) -> bytes:
 
 # engines that failed recently are skipped for a short while
 _COOLDOWN = 60.0
+# Microsoft refuses many cloud servers outright (403): don't ask every minute
+_REFUSED = 1800.0
 _down: Dict[str, float] = {}
 _down_lock = threading.Lock()
 
@@ -174,9 +176,9 @@ def _is_down(engine: str) -> bool:
         return _down.get(engine, 0) > time.time()
 
 
-def _mark_down(engine: str) -> None:
+def _mark_down(engine: str, seconds: float = _COOLDOWN) -> None:
     with _down_lock:
-        _down[engine] = time.time() + _COOLDOWN
+        _down[engine] = time.time() + seconds
 
 
 def reset_engine_state() -> None:
@@ -226,6 +228,12 @@ class Spoken:
     lang: str
     engine: str
 
+    @property
+    def as_asked(self) -> bool:
+        """Does it have the chosen speed and voice? Google's voice has one
+        speed and is always female; the page then adjusts it."""
+        return not self.engine.startswith("gtts")
+
 
 async def speak(text: str, lang: str = "auto", gender: str = "female", speed: float = 1.0) -> Spoken:
     """Turn *text* into speech in the right language. Raises VoiceError if
@@ -238,7 +246,8 @@ async def speak(text: str, lang: str = "auto", gender: str = "female", speed: fl
     lang_obj = LANGS[code]
     gender = "male" if gender == "male" else "female"
     key = (clean, code, gender, round(speed, 2))
-    hit = _cached(key)
+    plain = (clean, code, "google")
+    hit = _cached(key) or (_cached(plain) if _is_down("edge") else None)
     if hit:
         return Spoken(hit[0], hit[1], code, hit[2] + "+cache")
 
@@ -252,12 +261,12 @@ async def speak(text: str, lang: str = "auto", gender: str = "female", speed: fl
                 if not _installed("edge_tts"):
                     raise VoiceError("edge-tts not installed")
                 voice = lang_obj.male if gender == "male" else lang_obj.female
-                audio = await asyncio.wait_for(_edge(clean, voice, speed), timeout=15)
+                audio = await asyncio.wait_for(_edge(clean, voice, speed), timeout=8)
                 mime = "audio/mpeg"
             elif engine == "gtts":
                 if not _installed("gtts"):
                     raise VoiceError("gTTS not installed")
-                audio = await asyncio.wait_for(asyncio.to_thread(_gtts, clean, lang_obj.gtts, speed), timeout=15)
+                audio = await asyncio.wait_for(asyncio.to_thread(_gtts, clean, lang_obj.gtts, 1.0), timeout=15)
                 mime = "audio/mpeg"
             elif engine == "local":
                 audio = await asyncio.to_thread(_local, clean, code, speed)
@@ -269,10 +278,10 @@ async def speak(text: str, lang: str = "auto", gender: str = "female", speed: fl
             errors.append(msg)
             # "not installed"/"only English" are not outages; network errors are
             if not isinstance(exc, VoiceError):
-                _mark_down(engine)
+                _mark_down(engine, _REFUSED if "403" in str(exc) else _COOLDOWN)
                 logger.warning("Voice engine %s failed: %s", engine, exc)
             continue
-        _store(key, (audio, mime, engine))
+        _store(plain if engine == "gtts" else key, (audio, mime, engine))
         return Spoken(audio, mime, code, engine)
     raise VoiceError("; ".join(errors) or "no voice engine available")
 
@@ -281,9 +290,24 @@ def languages() -> List[dict]:
     return [{"code": lg.code, "name": lg.name, "native": lg.native} for lg in LANGS.values()]
 
 
+def warm_up() -> None:
+    """Load the voices before the first spoken answer needs them, and find out
+    whether Microsoft's voice answers this server at all."""
+
+    def work() -> None:
+        for module in ("gtts", "edge_tts"):
+            _installed(module)
+        try:
+            asyncio.run(speak("Hello.", "en", "male"))
+        except Exception:
+            pass
+
+    threading.Thread(target=work, daemon=True, name="voice-warm-up").start()
+
+
 def engines() -> dict:
     return {
-        "edge": _installed("edge_tts"),
+        "edge": _installed("edge_tts") and not _is_down("edge"),
         "gtts": _installed("gtts"),
         "local": _installed("kokoro"),
     }
@@ -372,7 +396,8 @@ async def speak_endpoint(body: SpeakBody):
     return Response(
         content=out.audio,
         media_type=out.mime,
-        headers={"X-Voice-Lang": out.lang, "X-Voice-Engine": out.engine, "Cache-Control": "no-store"},
+        headers={"X-Voice-Lang": out.lang, "X-Voice-Engine": out.engine, "X-Voice-As-Asked": "1" if out.as_asked else "0",
+                 "Cache-Control": "no-store"},
     )
 
 

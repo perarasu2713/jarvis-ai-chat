@@ -68,3 +68,15 @@ export async function transcribeWithRetry<T>(send: () => Promise<T>, waitMs = 20
     }
   }
 }
+
+/** The recording as the 16 kHz WAV the speech model wants (converting it here
+ * takes milliseconds; the small server needed seconds). null: send it as it is. */
+export async function smallWav(blob: Blob): Promise<Blob | null> {
+  try {
+    if (blob.size > 1_500_000) return null; // minutes of speech: the original is smaller
+    const { resample } = await import('./voiceShape');
+    return await resample(blob, 16000);
+  } catch {
+    return null;
+  }
+}

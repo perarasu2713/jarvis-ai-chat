@@ -175,20 +175,15 @@ function ApiKeyInput({
 
 function CloudProviderStatus({ label, keyName }: { label: string; keyName: string }) {
   const [hasKey, setHasKey] = useState(false);
-  const desktopKeyStorage = isTauri();
 
   const refresh = useCallback(async () => {
-    if (!desktopKeyStorage) {
-      setHasKey(false);
-      return;
-    }
     try {
       const status = await getCloudKeyStatus();
       setHasKey(!!status[keyName]);
     } catch {
       setHasKey(false);
     }
-  }, [desktopKeyStorage, keyName]);
+  }, [keyName]);
 
   useEffect(() => {
     void refresh();
@@ -654,7 +649,7 @@ export function SettingsPage() {
           </Section>
 
           {/* Inference source */}
-          <Section title="Inference source">
+          {!onCloud && <Section title="Inference source">
             <SettingRow label="Source" description="Where the app runs models. Applies after restart.">
               <select
                 value={srcKind}
@@ -703,9 +698,21 @@ export function SettingsPage() {
                 Save inference source
               </button>
             </SettingRow>
-          </Section>
+          </Section>}
 
           {/* Models */}
+          {onCloud ? (
+            <Section title="AI services">
+              <SettingRow label="Connected" description="Keys are kept on the server, in your host's Environment page">
+                <div className="flex flex-wrap gap-3">
+                  <CloudProviderStatus label="Google Gemini" keyName="GEMINI_API_KEY" />
+                  <CloudProviderStatus label="NVIDIA" keyName="NIM_API_KEY" />
+                  <CloudProviderStatus label="Pictures" keyName="CLOUDFLARE_API_TOKEN" />
+                  <CloudProviderStatus label="Web search" keyName="TAVILY_API_KEY" />
+                </div>
+              </SettingRow>
+            </Section>
+          ) : (
           <Section title="Models">
             <SettingRow label="Local models (Ollama)" description="Models available for local inference">
               <OllamaModelList />
@@ -723,9 +730,10 @@ export function SettingsPage() {
               </div>
             </SettingRow>
           </Section>
+          )}
 
           {/* API Keys */}
-          <Section title="API Keys">
+          {!onCloud && <Section title="API Keys">
             <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
               <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
             </SettingRow>
@@ -741,16 +749,42 @@ export function SettingsPage() {
             <SettingRow label="Atlas Cloud" description="Models routed through Atlas Cloud">
               <ApiKeyInput keyName="ATLASCLOUD_API_KEY" placeholder="Atlas Cloud API key" />
             </SettingRow>
-          </Section>
+          </Section>}
 
           {/* Tools */}
-          <Section title="Tools">
+          {!onCloud && <Section title="Tools">
             <SettingRow label="Web Search" description="Tavily key for web search tool">
               <ApiKeyInput keyName="TAVILY_API_KEY" placeholder="tvly-..." toolName="web_search" />
             </SettingRow>
-          </Section>
+          </Section>}
 
           {/* Memory */}
+          {onCloud ? (
+            <Section title="Memory">
+            <SettingRow label="Remember my chats" description="Jarvis can look things up in your own earlier chats and uses what you told it about yourself. Deleting a chat removes it from memory.">
+              <button
+                onClick={() => {
+                  const next = !memoryEnabled;
+                  setMemoryEnabled(next);
+                  try { localStorage.setItem('openjarvis-memory-enabled', String(next)); } catch {}
+                  showSaved();
+                }}
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
+                style={{
+                  background: memoryEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{
+                    transform: memoryEnabled ? 'translateX(20px)' : 'translateX(0)',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </button>
+            </SettingRow>
+            </Section>
+          ) : (
           <Section title="Memory">
             <MemoryStatusRow status={memoryStatus} onRetry={() => { void refreshMemoryStatus(); }} />
             <SettingRow label="Use memory context" description="Automatically inject relevant memories into conversations">
@@ -846,6 +880,7 @@ export function SettingsPage() {
               />
             </SettingRow>
           </Section>
+          )}
 
           {/* Model defaults */}
           <Section title="Model Defaults">
@@ -973,7 +1008,7 @@ export function SettingsPage() {
             <div className="py-3">
               <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>Languages</p>
               <p className="text-xs mb-2" style={{ color: 'var(--color-text-secondary)' }}>
-                Jarvis answers in the language you speak. Check that each voice works on this computer, or play a sample.
+                Jarvis answers in the language you speak. Check that each voice works, or play a sample.
               </p>
               <VoiceCheck />
             </div>
@@ -1064,7 +1099,7 @@ export function SettingsPage() {
 
           {/* Data */}
           <Section title="Data">
-            <SettingRow label="Conversations" description={`${conversations.length} stored locally`}>
+            <SettingRow label="Conversations" description={`${conversations.length} ${onCloud ? 'saved in your account' : 'stored locally'}`}>
               <div className="flex gap-2">
                 <button
                   onClick={handleExport}
@@ -1104,7 +1139,7 @@ export function SettingsPage() {
           </Section>
 
           {/* Updates */}
-          <Section title="Updates">
+          {!onCloud && <Section title="Updates">
             <SettingRow label="Auto-update" description="Check for new desktop builds automatically every 30 minutes">
               <button
                 onClick={() => handleAutoUpdateToggle(!autoUpdateEnabled)}
@@ -1134,7 +1169,7 @@ export function SettingsPage() {
                 {updateCheckState === 'idle' && 'Check now'}
               </button>
             </SettingRow>
-          </Section>
+          </Section>}
 
           {/* About */}
           <Section title="About">

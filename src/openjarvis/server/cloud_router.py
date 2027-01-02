@@ -18,6 +18,7 @@ import httpx
 from openjarvis.core.ollama_host import ollama_host_from_env
 from openjarvis.core.paths import get_config_dir
 from openjarvis.core.types import Message
+from openjarvis.server.http_pool import shared
 
 # ---------------------------------------------------------------------------
 # Key / provider detection
@@ -187,7 +188,7 @@ async def _stream_openai(
         "stream": True,
     }
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with shared() as client:
         async with client.stream(
             "POST",
             f"{base_url}/chat/completions",
@@ -235,7 +236,7 @@ async def _stream_anthropic(
     if system_text:
         payload["system"] = system_text
 
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with shared() as client:
         async with client.stream(
             "POST",
             "https://api.anthropic.com/v1/messages",
@@ -335,7 +336,7 @@ async def _stream_google(
     url = f"{gemini_base()}/v1beta/models/{model}:streamGenerateContent?alt=sse"
     headers = {"x-goog-api-key": api_key}
     options = _thinking_options(model)
-    async with httpx.AsyncClient(timeout=180) as client:
+    async with shared() as client:
         for n, thinking in enumerate(options):
             payload = json.loads(json.dumps(base))
             if thinking:

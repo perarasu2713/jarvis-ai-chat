@@ -39,6 +39,8 @@ class ChatCompletionRequest(BaseModel):
     voice: Optional[str] = None
     # Which saved chat this is, so Jarvis can tell it from the earlier ones
     conversation_id: Optional[str] = None
+    # Settings: may Jarvis look things up in this person's earlier chats?
+    use_memory: bool = True
 
 
 # ---------------------------------------------------------------------------

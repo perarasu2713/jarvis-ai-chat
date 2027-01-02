@@ -338,6 +338,8 @@ class ResearchRequest(BaseModel):
     )
     # The last few messages of this chat, so "compare their cost" is understood.
     history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+    # looked up by itself in normal chat: answer as fast as possible
+    quick: bool = False
 
 
 def _no_data_of_their_own() -> bool:
@@ -608,6 +610,7 @@ async def research(req: ResearchRequest, request: Request) -> StreamingResponse:
                 getattr(request.app.state, "engine", None),
                 req.model or "",
                 req.history,
+                req.quick,
             ):
                 yield _sse(event)
 

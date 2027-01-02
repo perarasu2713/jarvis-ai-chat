@@ -144,6 +144,7 @@ class WelcomeBody(BaseModel):
 
 class DataBody(BaseModel):
     value: str
+    base: float = 0  # the save this browser's copy is based on
 
 
 # ── endpoints ───────────────────────────────────────────────────────────
@@ -362,8 +363,12 @@ async def put_data(key: str, body: DataBody, request: Request):
         from openjarvis.server.chat_memory import merge_stores
 
         with _save_locks[user.id % len(_save_locks)]:
-            had = get_accounts().get_data(user.id, key)
-            merged = merge_stores(had[0] if had else None, value)
+            merged = value
+            # nothing was saved elsewhere since this browser last had everything:
+            # there is nothing to join (the usual case, and much faster)
+            if not body.base or abs(get_accounts().data_updated(user.id, key) - body.base) > 0.002:
+                had = get_accounts().get_data(user.id, key)
+                merged = merge_stores(had[0] if had else None, value)
             if len(merged) > MAX_DATA:
                 merged = value
             return get_accounts().put_data(user.id, key, merged), merged

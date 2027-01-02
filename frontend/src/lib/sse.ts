@@ -16,6 +16,8 @@ export interface ChatRequest {
   voice?: string;
   /** Which saved chat this is (Jarvis can also look things up in the earlier ones). */
   conversation_id?: string;
+  /** false: don't look anything up in earlier chats (Settings). */
+  use_memory?: boolean;
 }
 
 export async function* streamChat(
@@ -72,6 +74,7 @@ export async function* streamResearch(
   model?: string,
   signal?: AbortSignal,
   history: Array<{ role: string; content: string }> = [],
+  quick = false,
 ): AsyncGenerator<ResearchEvent> {
   // /api/research is mounted at the server root — strip any trailing /v1
   // from the base so configurations like "http://host:8000/v1" still resolve.
@@ -79,7 +82,7 @@ export async function* streamResearch(
   const response = await fetch(`${base}/api/research`, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ query, ...(model ? { model } : {}), ...(history.length ? { history } : {}) }),
+    body: JSON.stringify({ query, ...(model ? { model } : {}), ...(history.length ? { history } : {}), ...(quick ? { quick } : {}) }),
     signal,
   });
 

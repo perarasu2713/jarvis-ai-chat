@@ -355,6 +355,9 @@ def resolve_local(avail: Availability, preferred: str = "") -> str:
 # sometimes slow to start: used for big questions only, with a short wait.
 STRONG_MODEL = "gemini-flash-latest"
 STRONG_WAIT = 12.0
+# A cloud model that says nothing for this long gets company: the next model is
+# asked as well, and whichever speaks first gives the answer.
+HEDGE_AFTER = 3.5
 
 
 def strongest_first(order: List[str], avail: Availability) -> List[str]:
@@ -522,6 +525,78 @@ def _norm(line: str) -> str:
     return re.sub(r"[\s#*_`>|:-]+", " ", line).strip().lower()
 
 
+async def _first_to_speak(
+    runners: Dict[str, AsyncIterator[str]],
+    backup: str,
+    open_backup: Callable[[], AsyncIterator[str]],
+    after: float,
+    limit: float,
+) -> tuple[str, AsyncIterator[str], List[tuple[str, BaseException]]]:
+    """(the model that spoke first, its words, [(model, why it failed)]).
+
+    *runners* holds the chosen model. An error before the backup has started
+    is raised, so the usual retry rules apply to it.
+    """
+    (chosen, stream), = runners.items()
+    streams = {chosen: stream.__aiter__()}
+
+    async def words(name: str) -> str:
+        async for token in streams[name]:
+            if token.strip():
+                return token
+        raise EmptyAnswer("empty answer")
+
+    async def drop(name: str) -> None:
+        close = getattr(streams[name], "aclose", None)
+        if close is not None:
+            try:
+                await close()
+            except Exception:
+                pass
+
+    async def rest(name: str, first: str) -> AsyncIterator[str]:
+        try:
+            yield first
+            async for token in streams[name]:
+                yield token
+        finally:
+            await drop(name)
+
+    tasks = {asyncio.ensure_future(words(chosen)): chosen}
+    failed: List[tuple[str, BaseException]] = []
+    started = time.monotonic()
+    try:
+        done, _ = await asyncio.wait(tasks, timeout=after)
+        if done:
+            return chosen, rest(chosen, done.pop().result()), failed
+        streams[backup] = open_backup().__aiter__()
+        tasks[asyncio.ensure_future(words(backup))] = backup
+        while tasks:
+            left = limit - (time.monotonic() - started)
+            done, _ = await asyncio.wait(tasks, timeout=max(0.1, left), return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                break
+            for task in done:
+                name = tasks.pop(task)
+                error = task.exception()
+                if error is None:
+                    for other in tasks.values():
+                        log.info("%s was slow; %s answered first", other, name)
+                    return name, rest(name, task.result()), failed
+                failed.append((name, error))
+        failed += [(name, asyncio.TimeoutError("timed out")) for name in tasks.values()]
+        return "", rest("", ""), failed
+    finally:
+        for task, name in tasks.items():
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except BaseException:  # noqa: BLE001 - it was told to stop
+                    pass
+                await drop(name)
+
+
 async def answer(
     models: List[str],
     messages: List[Any],
@@ -615,6 +690,37 @@ async def answer(
             return "\n".join(out)
 
         try:
+            company = next(
+                (
+                    m
+                    for m in queue
+                    if not is_local_name(m) and not COOLDOWN.active(m)
+                ),
+                "",
+            )
+            if company and not timeouts and not continuing and not is_local_name(model):
+                asked = model
+                model, it, lost = await _first_to_speak(
+                    {asked: it},
+                    company,
+                    lambda c=company: open_stream(c, convo),
+                    HEDGE_AFTER,
+                    first_wait,
+                )
+                for name, why in lost:
+                    reason, secs = classify(why)
+                    COOLDOWN.put(name, max(secs, 1800) if name == STRONG_MODEL else secs, reason)
+                    outcome.failures.append((name, reason))
+                    if name in queue:
+                        queue.remove(name)
+                if not model:
+                    continue  # neither spoke: the rest of the line is asked
+                if model != asked:
+                    queue.remove(model)
+                    if all(name != asked for name, _ in lost):
+                        # slow just now: let the quick one go first for a while
+                        COOLDOWN.put(asked, 300 if asked == STRONG_MODEL else 45, "it was slow")
+                        queue.append(asked)
             async for token in _timed(it, first_wait, IDLE_TIMEOUT):
                 if not got_any and not token.strip():
                     continue  # wait for real text before deciding it works
@@ -716,6 +822,20 @@ async def first_working(
     return ""
 
 
+_nim_engines: Dict[Any, Any] = {}
+
+
+def _nim_engine() -> Any:
+    """One NVIDIA connection, kept open (a new one costs time every message)."""
+    from openjarvis.engine.nim import NIMEngine
+
+    which = (NIMEngine, nim_api_key(), os.environ.get("NIM_HOST", ""))
+    if which not in _nim_engines:
+        _nim_engines.clear()
+        _nim_engines[which] = NIMEngine(timeout=180.0)
+    return _nim_engines[which]
+
+
 async def open_model_stream(
     engine: Any,
     model: str,
@@ -739,9 +859,7 @@ async def open_model_stream(
     elif is_local_name(model):
         stream = stream_local(model, messages, temperature, max_tokens)
     else:
-        from openjarvis.engine.nim import NIMEngine
-
-        stream = NIMEngine(timeout=180.0).stream(
+        stream = _nim_engine().stream(
             messages, model=model, temperature=temperature, max_tokens=max_tokens
         )
     async for token in stream:

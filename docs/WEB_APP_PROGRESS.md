@@ -682,3 +682,16 @@ From the user's third live test: after a PDF was attached, "what question did I 
 - A chat with 700 questions: 20 seconds per answer before, under 2 seconds now (finished messages are drawn once).
 - The original project's giveaway window is switched off on the live site.
 - Not proven here: real Gemini, real Whisper on Cloudflare, and why the live status check said no.
+
+## v30 and v31: wrong address, voice, settings and speed
+
+v30: the 405 errors and the "not configured" microphone came from the API URL box in Settings, which the browser's password manager had filled with an email address. The live site now always uses its own server and doesn't show that box.
+
+v31, from "it isn't speaking fast or in the male voice" and "everything is slow":
+
+- Voice: Microsoft's free voices refuse many cloud servers (403), and the backup, Google's voice, has no male version and one speed. The server now says when that happened (`X-Voice-As-Asked`), and the page does the rest (`voiceShape.ts`): a male voice of the device if it has one for the language, else the recording is made deeper; the speed is set on the player. A refused voice is not asked again for 30 minutes. Voice settings are applied in the whole app, so the samples in Settings use them too.
+- Settings on the live site: sections that only work on a computer (local models, inference source, API keys, desktop updates, the retrieval engine) are not shown. "Remember my chats" is a real switch, and the green dots show which services are connected.
+- Speed: one open connection to the AI services (`http_pool.py`) instead of a new one per message; a cloud model that is silent for 3.5 seconds gets company and the first to speak answers; copies of files and pictures go to the database in the background; saved chats are joined only when another device saved; the recording is converted in the browser; ordinary questions no longer ask the server whether they are about a picture; only pictures with words or numbers are checked after drawing; a plain web question is searched at once without planning.
+- Measured with the processor limit of the free host (own work only, stand-in AI services): chat 0.50 to 0.20 s, speech to text 3.2 to 1.6 s the first time and 0.5 to 0.2 s after.
+- A short follow-up keeps its subject when the planner is busy ("who wins?" after Iron Man and Doctor Doom). Worked examples must show the calculation for every value.
+- On the live site every answer takes the fast path, so the Fast button is not shown there.

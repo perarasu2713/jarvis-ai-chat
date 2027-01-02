@@ -21,6 +21,8 @@ const pending = new Map<SyncedKey, string>();
 // the browser's storage is small (about 5 MB): what doesn't fit is kept here
 // until the page closes, and on the server for good
 const overflow = new Map<string, string>();
+// the newest save on the server that this page's copy contains
+const known = new Map<string, number>();
 
 /** This user's saved value: the newest copy this page has. */
 export function readScoped(key: SyncedKey): string | null {
@@ -53,7 +55,9 @@ export function whenChatsArrive(handler: Arrived): void {
 function arrive(value: string, savedAt: number): void {
   if (pending.has('conversations') || !onArrived) return;
   const shown = onArrived(value);
-  if (shown != null) writeLocal('conversations', shown, savedAt);
+  if (shown == null) return;
+  writeLocal('conversations', shown, savedAt);
+  known.set(scopedKey('conversations'), savedAt / 1000);
 }
 
 export function currentScope(): string {
@@ -74,13 +78,18 @@ function stampKey(key: SyncedKey): string {
 }
 
 async function putServer(key: SyncedKey, value: string): Promise<{ updated?: number; value?: string } | null> {
+  const base = known.get(scopedKey(key)) ?? 0;
   try {
     const res = await fetch(`/v1/me/data/${key}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ value }),
+      body: JSON.stringify({ value, base }),
     });
-    return res.ok ? await res.json().catch(() => ({})) : null;
+    if (!res.ok) return null;
+    const saved = await res.json().catch(() => ({}));
+    if (saved.updated && !saved.value) known.set(scopedKey(key), saved.updated);
+    else known.delete(scopedKey(key)); // joined with another device's: not ours yet
+    return saved;
   } catch {
     return null;
   }
@@ -208,6 +217,7 @@ export async function loadUserData(isOwner: boolean): Promise<void> {
     }
     if (server.value != null) {
       writeLocal(key, server.value, server.updated * 1000);
+      known.set(scopedKey(key), server.updated);
     }
   }
 }
@@ -216,6 +226,7 @@ export async function loadUserData(isOwner: boolean): Promise<void> {
 export function clearUserData(): void {
   if (!scope) return;
   overflow.clear();
+  known.clear();
   lastLook = 0;
   for (const key of Object.keys(LOCAL) as SyncedKey[]) {
     try {

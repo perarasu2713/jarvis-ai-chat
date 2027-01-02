@@ -21,6 +21,8 @@ from typing import Optional, Tuple
 
 import httpx
 
+from openjarvis.server.http_pool import shared
+
 logger = logging.getLogger("openjarvis.server.cloud_stt")
 
 STT_MODEL = os.environ.get("JARVIS_STT_MODEL", "gemini-flash-lite-latest")
@@ -98,7 +100,7 @@ async def _with_gemini(client: httpx.AsyncClient, model: str, key: str, mime: st
         payload = json.loads(json.dumps(body))
         if attempt:
             payload["generationConfig"]["thinkingConfig"] = attempt
-        r = await client.post(url, json=payload, headers={"x-goog-api-key": key})
+        r = await client.post(url, json=payload, headers={"x-goog-api-key": key}, timeout=12)
         if r.status_code == 400 and attempt and "thinking" in r.text.lower():
             continue
         r.raise_for_status()
@@ -119,7 +121,7 @@ async def _with_cloudflare(client: httpx.AsyncClient, sound: str, language: Opti
     account, token = _cf_creds()
     body = {"audio": sound, "task": "transcribe", **({"language": language} if language else {})}
     r = await client.post(f"{_cf_base()}/accounts/{account}/ai/run/@cf/openai/whisper-large-v3-turbo", json=body,
-                          headers={"Authorization": f"Bearer {token}"})
+                          headers={"Authorization": f"Bearer {token}"}, timeout=20)
     r.raise_for_status()
     result = r.json().get("result") or {}
     info = result.get("transcription_info") or {}
@@ -146,7 +148,7 @@ async def transcribe(audio: bytes, language: Optional[str] = None) -> Tuple[str,
         wav, mime = audio, kind
     sound = base64.b64encode(wav).decode()
     failed: list[str] = []
-    async with httpx.AsyncClient(timeout=20) as client:
+    async with shared() as client:
         for model in dict.fromkeys([STT_MODEL, *STT_BACKUPS]):
             try:
                 return await _with_gemini(client, model, key, mime, sound, language)

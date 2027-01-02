@@ -328,6 +328,15 @@ export function asksAboutPast(text: string): boolean {
   return text.length < 600 && PAST.test(text);
 }
 
+/** Settings > Memory: may Jarvis use this person's earlier chats? */
+export function usesMemory(): boolean {
+  try {
+    return localStorage.getItem('openjarvis-memory-enabled') !== 'false';
+  } catch {
+    return true;
+  }
+}
+
 export function needsTools(text: string): boolean {
   return NEEDS_TOOLS.test(text);
 }

@@ -49,7 +49,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
   <tr>
     <td width="33%" valign="top"><h3>🎤 Speaks 9 languages</h3>Ask aloud in Tamil, Hindi, Telugu, Malayalam and more. Jarvis answers in the same language, in a natural voice.</td>
     <td width="33%" valign="top"><h3>📁 Understands whole projects</h3>Attach a folder with thousands of files as one item, then ask follow-up questions about it.</td>
-    <td width="33%" valign="top"><h3>🎨 Draws and checks pictures</h3>Describe a picture in any words. Jarvis plans it, draws it with FLUX.2, and checks the result against your request.</td>
+    <td width="33%" valign="top"><h3>🎨 Draws and checks pictures</h3>Describe a picture in any words. Jarvis plans it, draws it with FLUX.2, and double-checks the ones with words or exact numbers.</td>
   </tr>
   <tr>
     <td valign="top"><h3>🔎 Researches the web</h3>Deep Research searches the web, reads pages from several websites, and writes a clear answer with its sources.</td>
@@ -139,7 +139,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
 - **Ask naturally,** in any language: *"draw a dragon over Chennai at sunset, wide"*.
 - **Gemini plans the picture.** It keeps every colour, count, position and piece of text, and picks the shape and number of pictures.
 - **FLUX.2 draws it,** with automatic backups when a daily limit runs out.
-- **Gemini checks the result.** A weak match is redrawn once, with the missing details stressed.
+- **Gemini checks pictures with words or exact numbers.** A weak match is redrawn once, with the missing details stressed.
 - **Edit by talking:** "make it blue", "add a hat", "now at night".
 
 ### 🔎 Deep Research

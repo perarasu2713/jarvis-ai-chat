@@ -337,6 +337,8 @@ _REWORK = re.compile(
 )
 
 
+_REFERS = re.compile(r"\b(?:it|its|this|that|these|those|they|them|he|she|his|her|there|same|above)\b", re.I)
+_MEASURED_ASK = re.compile(r"\b(?:price|rate|cost|population|capacity|gdp|inflation|salary|latest|current|today|score|weather)\b", re.I)
 _ASKS = re.compile(r"\?|\d|\b(?:what|which|who|whose|when|where|why|how|is|are|does|do|did|can|compare|vs|versus|difference|price|cost|best|list|explain|tell)\b", re.I)
 
 
@@ -576,7 +578,7 @@ def _history(history: Optional[Sequence[Dict[str, str]]]) -> str:
 
 
 async def run(
-    question: str, engine: Any, model: str = "", history: Optional[Sequence[Dict[str, str]]] = None
+    question: str, engine: Any, model: str = "", history: Optional[Sequence[Dict[str, str]]] = None, quick: bool = False
 ) -> AsyncGenerator[Dict[str, Any], None]:
     """Yield the same events as the original Deep Research, plus ``reading``
     (pages being read) and ``final_text`` (the answer after its check)."""
@@ -632,7 +634,10 @@ async def run(
     # 1. plan
     past = _history(history)
     prompt = (f"CONVERSATION SO FAR:\n{past}\n\n" if past else "") + f"QUESTION: {question}"
-    planned = await ask(PLAN_RULES.format(today=today, month=month), prompt, 15)
+    # a plain question from normal chat ("who is the CM of Tamil Nadu") is a good
+    # search as it is; planning it first only makes the person wait
+    plain = quick and len(question.split()) <= 14 and not _REFERS.search(question) and style.depth(question) != "long"
+    planned = "" if plain else await ask(PLAN_RULES.format(today=today, month=month), prompt, 7)
     # the planner may skip the search only for work on the previous answer; a
     # question about facts is always looked up when research is on
     if no_search_needed(planned) and may_skip_search(question, bool(history)):
@@ -641,6 +646,14 @@ async def run(
         return
     full, searches = parse_plan(planned, question)
     topics = parse_topics(planned)
+    if plain:
+        searches = [(f"{full.rstrip('?. ')} {month}" if _MEASURED_ASK.search(full) else full, "general")]
+    elif not searches and history and len(question.split()) <= 8:
+        # the planner is busy: a short follow-up ("who wins?") still belongs to
+        # what was just discussed, never to a new subject
+        before = next((str(m.get("content") or "") for m in reversed(list(history)) if m.get("role") == "user"), "")
+        if before:
+            full = f"{question.rstrip('?. ')} (about: {' '.join(before.split())[:200]})"
     size_name = style.depth(question)
     if size_name == "normal" and len(question.split()) <= 4 and style.question_type(full) in ("quick", "choice"):
         size_name = "short"
@@ -702,7 +715,7 @@ async def run(
                 if len(r.get("raw") or "") >= 600:
                     return r["raw"]
                 try:
-                    got = await asyncio.wait_for(web_search.read_page(r["url"], pages), timeout=12)
+                    got = await asyncio.wait_for(web_search.read_page(r["url"], pages), timeout=6)
                 except Exception:
                     got = ""
                 return got if len(got) > len(r["text"]) else f"{r.get('raw') or ''}\n{r['text']}"
@@ -731,13 +744,14 @@ async def run(
             yield event
 
         # 4. cross-check, and fill what is missing
-        if evidence and time.monotonic() - started < SECOND_ROUND_BEFORE:
+        sure = plain and sum(kind_of(s["url"]) != "general website" for s in sources) >= 2
+        if evidence and not sure and time.monotonic() - started < SECOND_ROUND_BEFORE:
             notes = "\n\n".join(
                 f"[{s['ref']}] {s['title']} ({s['source']}, {kind_of(s['url'])}{', ' + s['date'] if s['date'] else ''})\n{e[:1600]}"
                 for s, e in zip(sources, evidence)
             )
             prompt = f"QUESTION: {full}\n\nEARLIER SEARCHES: {'; '.join(q for q, _ in searches)}\n\nNOTES:\n\n{notes}"
-            _, more = parse_plan(await ask(CHECK_RULES.format(today=today), prompt, 12), full, size["checks"])
+            _, more = parse_plan(await ask(CHECK_RULES.format(today=today), prompt, 7), full, size["checks"])
             asked = {q.lower() for q, _ in searches}
             more = [m for m in more if m[0].lower() not in asked]
             official = any(kind_of(s["url"]) == "official" for s in sources)

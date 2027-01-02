@@ -26,7 +26,7 @@ import {
   deleteChatFile,
   fetchFileContext,
   filesFromDrop,
-  asksAboutPast, needsFreshFacts, needsTools,
+  asksAboutPast, needsFreshFacts, usesMemory, needsTools,
   uploadChatFiles,
   useAttachments,
   type Attachment,
@@ -540,7 +540,7 @@ export function InputArea() {
     }));
     // "what did I ask first?" is answered from the chats, not from the web
     const aboutPast = asksAboutPast(content);
-    let direct = aboutPast || (fast && !needsTools(content));
+    let direct = aboutPast || onCloud || (fast && !needsTools(content));
     // Things that change (prices, news, who holds an office) are looked up on
     // the web. On the owner's own computer the tools agent does this already.
     const autoWeb =
@@ -625,6 +625,7 @@ export function InputArea() {
             .slice(0, -1)
             .slice(-8)
             .map((m) => ({ role: m.role, content: m.content.slice(0, 1500) })),
+          autoWeb,
         )) {
           if (ev.type === 'search_call') {
             const trace: ResearchSearchTrace = {
@@ -884,7 +885,7 @@ export function InputArea() {
           setStreamState({ content: accumulatedContent, phase: '' });
         } else
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, conversation_id: convId, stream: true, temperature, max_tokens: maxTokens, direct, private: sendPrivate, ...(speakReply ? { voice: replyLang } : {}) },
+        { model: selectedModel, messages: apiMessages, conversation_id: convId, use_memory: usesMemory(), stream: true, temperature, max_tokens: maxTokens, direct, private: sendPrivate, ...(speakReply ? { voice: replyLang } : {}) },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
@@ -1257,7 +1258,8 @@ export function InputArea() {
               <Search size={13} />
               Deep Research
             </button>
-            <button
+            {/* (on the live site every answer takes the fast way) */}
+            {!onCloud && <button
               type="button"
               onClick={toggleFast}
               aria-pressed={fast}
@@ -1270,7 +1272,7 @@ export function InputArea() {
             >
               <Zap size={13} />
               Fast
-            </button>
+            </button>}
             {!onCloud && <button
               type="button"
               onClick={togglePrivate}

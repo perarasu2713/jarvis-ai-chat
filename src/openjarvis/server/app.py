@@ -501,6 +501,18 @@ def create_app(
     app.include_router(_image_router)
     app.include_router(_acc_data)
     from openjarvis.server.fallback import warm_up as _warm_backups
+    from openjarvis.server.public_access import on_cloud_host as _on_cloud
+
+    if _on_cloud():
+        from openjarvis.server import http_pool as _pool
+        from openjarvis.server import voice as _voice
+
+        @app.on_event("startup")
+        async def _get_ready() -> None:
+            # done now, so that the first question doesn't wait for it
+            _pool.client()
+            _voice.warm_up()
+
 
     _warm_backups()
     app.include_router(research_router)

@@ -85,14 +85,16 @@ def test_whole_job_with_planner_engine_fallback_and_check(home, monkeypatch):
     monkeypatch.setattr(ig, "_gemini_json", planner)
     monkeypatch.setattr(ig, "_draw_nim", nim)
     monkeypatch.setattr(ig, "_gemini_key", lambda: "AQ.fake")
-    r = _run(ig.make_pictures("draw a cat with sunglasses, wide"))
+    r = _run(ig.make_pictures("draw two cats with sunglasses, wide"))
     assert r.status == "ok" and len(r.pictures) == 2 and r.title == "Cool cat" and r.shape == "landscape"
     assert r.engine == "NVIDIA FLUX.1-schnell" and calls.count("check") == 2
     pid = r.pictures[0]["id"]
     assert ig.picture_path(pid).read_bytes()[:3] == b"\xff\xd8\xff"
     assert ig.load_meta(pid)["prompt"].startswith("A photorealistic cat")
     # a change uses the previous picture's prompt
+    checks = calls.count("check")
     _run(ig.make_pictures("make it blue", previous_id=pid))
+    assert calls.count("check") == checks  # nothing to count or spell: shown at once
     assert any("PREVIOUS PICTURE PROMPT: A photorealistic cat" in c for c in calls)
 
 
@@ -113,7 +115,7 @@ def test_poor_match_is_redrawn_once_and_the_better_kept(home, monkeypatch):
     monkeypatch.setattr(ig, "plan_picture", plan)
     monkeypatch.setattr(ig, "draw", draw)
     monkeypatch.setattr(ig, "check", check)
-    r = _run(ig.make_pictures("draw a dog in a red hat"))
+    r = _run(ig.make_pictures("draw exactly a dog in a red hat"))
     assert len(drawn) == 2 and "IMPORTANT, must be clearly visible: the hat is missing" in drawn[1]
     assert r.pictures[0]["score"] == 8
 

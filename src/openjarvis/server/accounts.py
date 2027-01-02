@@ -34,6 +34,8 @@ import smtplib
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from email.message import EmailMessage
 from pathlib import Path
@@ -264,13 +266,32 @@ def keep_blob(key: str, data: bytes, meta: str = "") -> bool:
     limit = int(os.environ.get("JARVIS_DB_FILE_MB", "12") or 12) * 1024 * 1024
     if acc is None or len(data) > limit:
         return False
-    try:
-        acc.put_blob(key, data, meta)
-        acc.trim_blobs(int(os.environ.get("JARVIS_DB_FILES_TOTAL_MB", "600") or 600) * 1024 * 1024)
-        return True
-    except Exception as exc:
-        logger.warning("couldn't keep %s in the database: %s", key.split(":")[0], type(exc).__name__)
-        return False
+    later(_keep_blob_now, acc, key, data, meta)
+    return True
+
+
+def _keep_blob_now(acc: "Accounts", key: str, data: bytes, meta: str) -> None:
+    acc.put_blob(key, data, meta)
+    acc.trim_blobs(int(os.environ.get("JARVIS_DB_FILES_TOTAL_MB", "600") or 600) * 1024 * 1024)
+
+
+# Copies for the database are sent one after the other in the background: the
+# person's file or picture is already on this server and can be used meanwhile.
+# (Python finishes this queue before the server stops.)
+_background = ThreadPoolExecutor(max_workers=1, thread_name_prefix="db-copy")
+
+
+def later(work, *args) -> "Future":  # noqa: ANN001
+    def run() -> None:
+        for attempt in (1, 2):
+            try:
+                work(*args)
+                return
+            except Exception as exc:
+                logger.warning("database copy failed (try %d): %s", attempt, type(exc).__name__)
+                time.sleep(1)
+
+    return _background.submit(run)
 
 
 def database_url() -> str:
@@ -368,6 +389,10 @@ class Accounts:
     def __init__(self, path: Optional[Path] = None, url: Optional[str] = None) -> None:
         self._lock = threading.Lock()
         self._sessions: Dict[str, Tuple[float, Optional["User"]]] = {}
+        self._owners: Dict[str, int] = {}
+        # the newest saved chats of the last few people (cloud: saves a trip to
+        # the database for every question about earlier chats)
+        self._recent: "OrderedDict[Tuple[int, str], Tuple[str, float]]" = OrderedDict()
         self.url = database_url() if (url is None and path is None) else (url or "")
         if self.url:
             self.path = None
@@ -613,13 +638,30 @@ class Accounts:
         return user
 
     # per-user data (chats)
+    def _remember(self, user_id: int, key: str, value: str, updated: float) -> None:
+        if not self.url:
+            return
+        with self._lock:
+            self._recent.pop((user_id, key), None)
+            if len(value) <= 4_000_000:
+                self._recent[(user_id, key)] = (value, updated)
+            while len(self._recent) > 1 and (len(self._recent) > 12 or sum(len(v) for v, _ in self._recent.values()) > 16_000_000):
+                self._recent.popitem(last=False)
+
     def get_data(self, user_id: int, key: str) -> Optional[Tuple[str, float]]:
+        hit = self._recent.get((user_id, key))
+        if hit:
+            return hit
         with self._db() as db:
             row = db.execute("SELECT value, updated FROM user_data WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
+        if row:
+            self._remember(user_id, key, row["value"], row["updated"])
         return (row["value"], row["updated"]) if row else None
 
     def data_updated(self, user_id: int, key: str) -> float:
         """When it was last saved (0 = never), without reading all of it."""
+        if (user_id, key) in self._recent:
+            return self._recent[(user_id, key)][1]
         with self._db() as db:
             row = db.execute("SELECT updated FROM user_data WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
         return float(row["updated"]) if row else 0.0
@@ -632,16 +674,30 @@ class Accounts:
                 "ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated = excluded.updated",
                 (user_id, key, value, now),
             )
+        self._remember(user_id, key, value, now)
         return now
 
     # uploaded files
     def own_file(self, file_id: str, user_id: int) -> None:
-        with self._db() as db:
-            db.execute("INSERT OR REPLACE INTO file_owners (file_id, user_id) VALUES (?,?)", (file_id, user_id))
+        def save() -> None:
+            with self._db() as db:
+                db.execute("INSERT OR REPLACE INTO file_owners (file_id, user_id) VALUES (?,?)", (file_id, user_id))
+
+        self._owners[file_id] = user_id  # known here at once
+        if self.url:
+            later(save)
+        else:
+            save()
 
     def file_owner(self, file_id: str) -> Optional[int]:
+        if file_id in self._owners:  # a file never changes its owner
+            return self._owners[file_id]
         with self._db() as db:
             row = db.execute("SELECT user_id FROM file_owners WHERE file_id = ?", (file_id,)).fetchone()
+        if row:
+            if len(self._owners) > 20000:
+                self._owners.clear()
+            self._owners[file_id] = row["user_id"]
         return row["user_id"] if row else None
 
 
