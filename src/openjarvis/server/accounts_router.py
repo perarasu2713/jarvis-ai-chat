@@ -138,12 +138,19 @@ class DataBody(BaseModel):
 
 
 @router.get("/config")
-async def auth_config():
+async def auth_config(request: Request):
+    from openjarvis.server.public_access import is_remote, on_cloud_host
+
     cfg = settings()
     return {
         "google_client_id": cfg.get("GOOGLE_CLIENT_ID", ""),
         "mail": mail_method(cfg),
         "has_users": get_accounts().count() > 0,
+        # true when this page was opened through the public link (the start
+        # script checks this before sharing the link)
+        "remote": is_remote(request),
+        # a cloud host has no local models: the page hides Private mode
+        "cloud": on_cloud_host(),
     }
 
 
@@ -324,6 +331,13 @@ def _origin_ok(request: Request, allowed: Iterable[str]) -> bool:
     host = request.headers.get("host", "")
     if o.netloc == host:
         return True
+    # behind a tunnel the public address arrives as X-Forwarded-Host
+    fwd = request.headers.get("x-forwarded-host", "").split(",")[0].strip()
+    if fwd and o.netloc == fwd:
+        return True
+    public = settings().get("JARVIS_PUBLIC_URL", "").rstrip("/")
+    if public and origin.rstrip("/") == public:
+        return True
     return origin.rstrip("/") in allowed
 
 
@@ -354,6 +368,11 @@ class UserAuthMiddleware(BaseHTTPMiddleware):
         user = get_accounts().session_user(request.cookies.get(SESSION_COOKIE, ""))
         if user is None:
             return JSONResponse({"detail": "Please sign in."}, status_code=401)
+        from openjarvis.server.public_access import remote_denied
+
+        denied = remote_denied(request, user)
+        if denied:
+            return JSONResponse({"detail": denied[1]}, status_code=denied[0])
         request.state.user = user
         tok = current_user.set(user)
         try:

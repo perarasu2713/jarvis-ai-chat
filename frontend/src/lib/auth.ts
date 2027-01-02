@@ -19,8 +19,12 @@ export interface AuthUser {
 
 export interface AuthConfig {
   google_client_id: string;
-  mail: 'gmail' | 'formspree' | 'none';
+  mail: 'gmail' | 'gmail-relay' | 'formspree' | 'none';
   has_users: boolean;
+  /** opened through a public link */
+  remote?: boolean;
+  /** a cloud host: no local models, so no Private mode */
+  cloud?: boolean;
 }
 
 type Status = 'loading' | 'signed-out' | 'signed-in';

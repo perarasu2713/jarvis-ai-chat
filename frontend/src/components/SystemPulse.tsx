@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAppStore } from '../lib/store';
 import { fetchManagedAgents } from '../lib/api';
+import { useAuth } from '../lib/auth';
 
 type PulseState = 'idle' | 'inferencing' | 'agent-active' | 'hidden';
 
@@ -20,12 +21,13 @@ const PULSE_CONFIG: Record<Exclude<PulseState, 'hidden'>, { color: string; anima
 };
 
 export function SystemPulse({ apiReachable }: { apiReachable: boolean | null }) {
+  const isOwner = useAuth((s) => s.user?.is_owner ?? true);
   const isStreaming = useAppStore((s) => s.streamState.isStreaming);
   const [hasRunningAgent, setHasRunningAgent] = useState(false);
 
   // Poll for running agents every 30s
   useEffect(() => {
-    if (apiReachable === false) return;
+    if (apiReachable === false || !isOwner) return;
     const check = () =>
       fetchManagedAgents()
         .then((agents) => setHasRunningAgent(agents.some((a) => a.status === 'running')))
@@ -33,7 +35,7 @@ export function SystemPulse({ apiReachable }: { apiReachable: boolean | null }) 
     check();
     const interval = setInterval(check, 30000);
     return () => clearInterval(interval);
-  }, [apiReachable]);
+  }, [apiReachable, isOwner]);
 
   if (apiReachable === false) return null;
 

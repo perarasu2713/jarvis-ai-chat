@@ -61,6 +61,21 @@ def _to_messages(chat_messages) -> list[Message]:
     return messages
 
 
+GUEST_IDENTITY = (
+    "You are Jarvis, a helpful, friendly AI assistant. If asked who you are, "
+    "say you are Jarvis. "
+    "You know nothing about the person beyond this conversation."
+)
+
+
+def is_guest() -> bool:
+    """Signed in, but not the owner of this Jarvis."""
+    from openjarvis.server.accounts import current_user
+
+    user = current_user.get()
+    return user is not None and not user.is_owner
+
+
 def _ensure_identity_prompt(messages: list[Message], app_config) -> list[Message]:
     """Return one leading system message, adding identity when needed.
 
@@ -246,6 +261,10 @@ async def _with_backups(engine, model, first_iter, messages, req, app_config, ou
     if not order:
         return first_iter
     first = first_iter
+    if model in avail.nim_models and _engine_key_for_model(engine, model) != "nim":
+        # an NVIDIA model picked in the page while no NVIDIA engine was set up
+        # at start: call NVIDIA directly ("org/model" would go to OpenRouter)
+        first = None
     if order[0] != model:
         # Private mode with a cloud model chosen: keep the files on this computer
         why = "Private mode keeps your files on this computer"
@@ -441,6 +460,24 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
     engine = request.app.state.engine
     agent = getattr(request.app.state, "agent", None)
     model = request_body.model
+    # Everyone except the owner gets plain chat: the owner's memory, persona
+    # files, tools and traces are personal and are never mixed into (or
+    # filled from) another person's conversation.
+    guest = is_guest()
+    memory_service = (
+        None if guest else getattr(request.app.state, "memory_service", None)
+    )
+    trace_store = None if guest else getattr(request.app.state, "trace_store", None)
+    chat_bus = None if guest else getattr(request.app.state, "bus", None)
+    if guest:
+        from openjarvis.server.models import ChatMessage as _ChatMessage
+
+        request_body.direct = True
+        request_body.tools = None
+        request_body.messages = [
+            _ChatMessage(role="system", content=GUEST_IDENTITY),
+            *request_body.messages,
+        ]
     use_server_agent = (
         agent is not None
         and not getattr(request_body, "direct", False)
@@ -453,13 +490,13 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
     memory_backend = getattr(request.app.state, "memory_backend", None)
     if (
         config is not None
+        and not guest
         and config.agent.context_from_memory
         and request_body.messages
     ):
         def _memory_messages():
             from openjarvis.tools.storage.context import ContextConfig, inject_context
 
-            memory_service = getattr(request.app.state, "memory_service", None)
             facts = memory_service.list_facts() if memory_service is not None else []
 
             # Extract query from the last user message
@@ -608,8 +645,8 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                 request_body,
                 complexity_info,
                 app_config=config,
-                bus=getattr(request.app.state, "bus", None),
-                memory_service=getattr(request.app.state, "memory_service", None),
+                bus=chat_bus,
+                memory_service=memory_service,
             )
         if use_server_agent:
             return await _handle_agent_stream(
@@ -617,9 +654,9 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                 model,
                 request_body,
                 complexity_info,
-                trace_store=getattr(request.app.state, "trace_store", None),
-                bus=getattr(request.app.state, "bus", None),
-                memory_service=getattr(request.app.state, "memory_service", None),
+                trace_store=trace_store,
+                bus=chat_bus,
+                memory_service=memory_service,
                 engine=engine,
                 app_config=config,
             )
@@ -628,10 +665,10 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
             model,
             request_body,
             complexity_info,
-            trace_store=getattr(request.app.state, "trace_store", None),
+            trace_store=trace_store,
             app_config=config,
-            bus=getattr(request.app.state, "bus", None),
-            memory_service=getattr(request.app.state, "memory_service", None),
+            bus=chat_bus,
+            memory_service=memory_service,
         )
 
     # Non-streaming: use agent if available, otherwise direct engine call.
@@ -661,27 +698,26 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
             model,
             request_body,
             complexity_info,
-            trace_store=getattr(request.app.state, "trace_store", None),
-            bus=getattr(request.app.state, "bus", None),
+            trace_store=trace_store,
+            bus=chat_bus,
         )
     else:
-        bus = getattr(request.app.state, "bus", None)
         response = await asyncio.to_thread(
             _handle_direct,
             engine,
             model,
             request_body,
-            bus=bus,
+            bus=chat_bus,
             complexity_info=complexity_info,
             app_config=config,
         )
 
     # Hand the completed exchange to the background memory service.
     _remember_exchange(
-        getattr(request.app.state, "memory_service", None),
+        memory_service,
         query_text_for_complexity,
         response,
-        bus=getattr(request.app.state, "bus", None),
+        bus=chat_bus,
         source="server.chat",
     )
     return response
@@ -1580,6 +1616,12 @@ async def list_models(request: Request) -> ModelListResponse:
     ]
     if not model_ids:
         model_ids = await list_local_models()
+    if not model_ids:
+        # no local models at all (a cloud host): offer the cloud chat models,
+        # or the page would have nothing to select for a new visitor
+        from openjarvis.server.fallback import LOCAL, chat_chain
+
+        model_ids = [m for m in chat_chain() if m != LOCAL]
 
     # Keep embed-only models out of the chat model picker. They still work for
     # memory/retrieval via the embedder path; putting them in /v1/models made

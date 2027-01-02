@@ -74,7 +74,10 @@ def settings() -> Dict[str, str]:
             out[k.strip()] = v.strip().strip('"').strip("'")
     except OSError:
         pass
-    for k in ("GOOGLE_CLIENT_ID", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "FORMSPREE_FORM_ID", "JARVIS_PUBLIC_URL"):
+    for k in (
+        "GOOGLE_CLIENT_ID", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "FORMSPREE_FORM_ID", "JARVIS_PUBLIC_URL",
+        "GMAIL_RELAY_URL", "GMAIL_RELAY_SECRET", "JARVIS_OWNER_EMAIL",
+    ):
         if os.environ.get(k):
             out[k] = os.environ[k]
     return out
@@ -82,6 +85,10 @@ def settings() -> Dict[str, str]:
 
 def mail_method(cfg: Optional[Dict[str, str]] = None) -> str:
     cfg = settings() if cfg is None else cfg
+    # a Google Apps Script web app that sends from your Gmail over HTTPS:
+    # works on cloud hosts that block email ports (Render's free plan)
+    if cfg.get("GMAIL_RELAY_URL") and cfg.get("GMAIL_RELAY_SECRET"):
+        return "gmail-relay"
     if cfg.get("GMAIL_ADDRESS") and cfg.get("GMAIL_APP_PASSWORD"):
         return "gmail"
     if cfg.get("FORMSPREE_FORM_ID"):
@@ -193,18 +200,231 @@ CREATE TABLE IF NOT EXISTS file_owners (
 """
 
 
+_PG_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS users (
+        id BIGSERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT,
+        google_sub TEXT,
+        is_owner INTEGER NOT NULL DEFAULT 0,
+        created DOUBLE PRECISION NOT NULL,
+        last_login DOUBLE PRECISION,
+        last_welcome TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id BIGINT NOT NULL,
+        created DOUBLE PRECISION NOT NULL,
+        expires DOUBLE PRECISION NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS resets (
+        token_hash TEXT PRIMARY KEY,
+        user_id BIGINT NOT NULL,
+        expires DOUBLE PRECISION NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0
+    )""",
+    """CREATE TABLE IF NOT EXISTS user_data (
+        user_id BIGINT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        updated DOUBLE PRECISION NOT NULL,
+        PRIMARY KEY (user_id, key)
+    )""",
+    """CREATE TABLE IF NOT EXISTS file_owners (
+        file_id TEXT PRIMARY KEY,
+        user_id BIGINT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS blobs (
+        key TEXT PRIMARY KEY,
+        meta TEXT NOT NULL DEFAULT '',
+        data BYTEA NOT NULL,
+        size BIGINT NOT NULL DEFAULT 0,
+        created DOUBLE PRECISION NOT NULL
+    )""",
+]
+
+
+def cloud_accounts() -> Optional["Accounts"]:
+    """The accounts database when it is Postgres (a cloud host), else None."""
+    if not database_url():
+        return None
+    try:
+        acc = get_accounts()
+    except Exception as exc:
+        logger.warning("database unavailable: %s", type(exc).__name__)
+        return None
+    return acc if acc.is_postgres else None
+
+
+def keep_blob(key: str, data: bytes, meta: str = "") -> bool:
+    """Keep a file in the database so it survives a restart. False when there
+    is no database or the file is too large for it; never raises."""
+    acc = cloud_accounts()
+    limit = int(os.environ.get("JARVIS_DB_FILE_MB", "12") or 12) * 1024 * 1024
+    if acc is None or len(data) > limit:
+        return False
+    try:
+        acc.put_blob(key, data, meta)
+        acc.trim_blobs(int(os.environ.get("JARVIS_DB_FILES_TOTAL_MB", "600") or 600) * 1024 * 1024)
+        return True
+    except Exception as exc:
+        logger.warning("couldn't keep %s in the database: %s", key.split(":")[0], type(exc).__name__)
+        return False
+
+
+def database_url() -> str:
+    """Set DATABASE_URL (a Postgres address, e.g. from Neon) to keep accounts
+    and pictures in a database instead of files; cloud hosts erase files."""
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+class _PgRow(dict):
+    """Row readable both as row["name"] and row[0], like sqlite3.Row."""
+
+    def __init__(self, cols, values) -> None:  # noqa: ANN001
+        super().__init__(zip(cols, values))
+        self._values = list(values)
+
+    def __getitem__(self, k):  # noqa: ANN001
+        if isinstance(k, int):
+            return self._values[k]
+        return super().__getitem__(k)
+
+
+class _PgCursor:
+    def __init__(self, cur) -> None:  # noqa: ANN001
+        self._cur = cur
+        self.lastrowid: Optional[int] = None
+
+    def _wrap(self, row):  # noqa: ANN001
+        if row is None:
+            return None
+        cols = [d.name for d in (self._cur.description or [])]
+        return _PgRow(cols, row)
+
+    def fetchone(self):  # noqa: ANN201
+        return self._wrap(self._cur.fetchone())
+
+    def fetchall(self):  # noqa: ANN201
+        return [self._wrap(r) for r in self._cur.fetchall()]
+
+
+class _PgConn:
+    """Enough of the sqlite3 connection API for the queries in this file."""
+
+    def __init__(self, pool) -> None:  # noqa: ANN001
+        self._pool = pool
+        self._conn = None
+
+    def __enter__(self) -> "_PgConn":
+        self._conn = self._pool.getconn()
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:  # noqa: ANN001
+        try:
+            if exc_type is None:
+                self._conn.commit()
+            else:
+                self._conn.rollback()
+        finally:
+            self._pool.putconn(self._conn)
+            self._conn = None
+
+    def execute(self, sql: str, params: Tuple = ()) -> _PgCursor:
+        returning = False
+        if sql.startswith("INSERT OR REPLACE INTO file_owners"):
+            sql = ("INSERT INTO file_owners (file_id, user_id) VALUES (?,?) "
+                   "ON CONFLICT (file_id) DO UPDATE SET user_id = excluded.user_id")
+        if sql.startswith("INSERT INTO users "):
+            sql += " RETURNING id"
+            returning = True
+        cur = self._conn.cursor()
+        cur.execute(sql.replace("?", "%s"), params)
+        out = _PgCursor(cur)
+        if returning:
+            out.lastrowid = cur.fetchone()[0]
+        return out
+
+
+_pools: Dict[str, Any] = {}
+
+
+def _pg_pool(url: str):  # noqa: ANN202
+    if url not in _pools:
+        from psycopg_pool import ConnectionPool
+
+        # no idle connections kept for long, so a free database (e.g. Neon)
+        # can pause when nobody is using the site
+        _pools[url] = ConnectionPool(
+            url, min_size=0, max_size=4, max_idle=60, timeout=30, open=True,
+            check=ConnectionPool.check_connection,  # replaces one the database closed
+            kwargs={"prepare_threshold": None, "connect_timeout": 15},  # works with a pooled address too
+        )
+    return _pools[url]
+
+
 class Accounts:
-    def __init__(self, path: Optional[Path] = None) -> None:
+    def __init__(self, path: Optional[Path] = None, url: Optional[str] = None) -> None:
+        self._lock = threading.Lock()
+        self._sessions: Dict[str, Tuple[float, Optional["User"]]] = {}
+        self.url = database_url() if (url is None and path is None) else (url or "")
+        if self.url:
+            self.path = None
+            self._pool = _pg_pool(self.url)
+            with self._db() as db:
+                for stmt in _PG_SCHEMA:
+                    db.execute(stmt)
+            return
         self.path = Path(path) if path else home() / "accounts.db"
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
         with self._db() as db:
             db.executescript(_SCHEMA)
 
-    def _db(self) -> sqlite3.Connection:
+    @property
+    def is_postgres(self) -> bool:
+        return bool(self.url)
+
+    def _db(self):  # noqa: ANN202
+        if self.url:
+            return _PgConn(self._pool)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
         return db
+
+    # pictures and other small files (database only)
+    def put_blob(self, key: str, data: bytes, meta: str = "") -> None:
+        with self._db() as db:
+            db.execute(
+                "INSERT INTO blobs (key, meta, data, size, created) VALUES (?,?,?,?,?) "
+                "ON CONFLICT (key) DO UPDATE SET meta = excluded.meta, data = excluded.data, size = excluded.size",
+                (key, meta, data, len(data), time.time()),
+            )
+
+    def delete_blob(self, key: str) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM blobs WHERE key = ?", (key,))
+
+    def trim_blobs(self, max_bytes: int) -> int:
+        """Keep the newest files up to this total size (a free database is
+        small); returns how many older ones were removed."""
+        with self._lock, self._db() as db:
+            total = db.execute("SELECT COALESCE(SUM(size), 0) FROM blobs").fetchone()[0]
+            if total <= max_bytes:
+                return 0
+            gone = 0
+            for row in db.execute("SELECT key, size FROM blobs ORDER BY created").fetchall():
+                if total <= max_bytes * 0.9:
+                    break
+                db.execute("DELETE FROM blobs WHERE key = ?", (row["key"],))
+                total -= row["size"]
+                gone += 1
+            return gone
+
+    def get_blob(self, key: str) -> Optional[Tuple[bytes, str]]:
+        with self._db() as db:
+            row = db.execute("SELECT data, meta FROM blobs WHERE key = ?", (key,)).fetchone()
+        return (bytes(row["data"]), row["meta"]) if row else None
 
     @staticmethod
     def _user(row: sqlite3.Row) -> User:
@@ -246,7 +466,13 @@ class Accounts:
         with self._lock, self._db() as db:
             if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
                 raise ValueError("An account with this email already exists. Sign in instead.")
-            owner = db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+            owner_email = settings().get("JARVIS_OWNER_EMAIL", "").strip().lower()
+            if owner_email:  # cloud: the owner is named, not "whoever signs up first"
+                owner = email == owner_email
+                if owner and not google_sub:  # a typed email proves nothing
+                    raise ValueError("This is the owner's email. Use Continue with Google to sign in with it.")
+            else:
+                owner = db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
             cur = db.execute(
                 "INSERT INTO users (name, email, password_hash, google_sub, is_owner, created) VALUES (?,?,?,?,?,?)",
                 (name, email, hash_password(password) if password else None, google_sub or None, int(owner), time.time()),
@@ -281,6 +507,7 @@ class Accounts:
         with self._db() as db:
             db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), user_id))
             db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        self._sessions.clear()
 
     def welcome(self, user_id: int, today: str) -> bool:
         """True the first time this user is seen on ``today`` (their local date)."""
@@ -310,14 +537,25 @@ class Accounts:
     def session_user(self, token: str) -> Optional[User]:
         if not token:
             return None
+        key = _sha(token)
+        if self.url:  # a database over the internet: remember answers briefly
+            hit = self._sessions.get(key)
+            if hit and time.time() - hit[0] < 1800:
+                return hit[1]
         with self._db() as db:
             row = db.execute(
                 "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ?",
-                (_sha(token), time.time()),
+                (key, time.time()),
             ).fetchone()
-        return self._user(row) if row else None
+        user = self._user(row) if row else None
+        if self.url:
+            if len(self._sessions) > 5000:
+                self._sessions.clear()
+            self._sessions[key] = (time.time(), user)
+        return user
 
     def end_session(self, token: str) -> None:
+        self._sessions.pop(_sha(token), None)
         with self._db() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (_sha(token),))
 
@@ -516,6 +754,24 @@ def send_reset_mail(to_email: str, name: str, link: str) -> str:
             with smtplib.SMTP(host, port, timeout=20) as s:
                 s.send_message(msg)
         return method
+    if method == "gmail-relay":
+        import httpx
+
+        r = httpx.post(
+            cfg["GMAIL_RELAY_URL"],
+            json={
+                "secret": cfg["GMAIL_RELAY_SECRET"],
+                "to": to_email,
+                "subject": subject,
+                "text": _reset_text(name, link),
+                "html": _reset_html(name, link),
+            },
+            timeout=30,
+            follow_redirects=True,  # Apps Script answers through a redirect
+        )
+        if r.status_code >= 400 or r.text.strip() != "ok":
+            raise RuntimeError(f"The Gmail relay didn't send the email (HTTP {r.status_code}: {r.text.strip()[:80]}).")
+        return method
     if method == "formspree":
         import httpx
 
@@ -557,6 +813,8 @@ def main(argv: Optional[list] = None) -> int:
     rp = sub.add_parser("reset-password", help="set a new password for an account")
     rp.add_argument("email")
     sub.add_parser("list", help="list accounts (names and emails only)")
+    mo = sub.add_parser("make-owner", help="make this account the owner (full access from anywhere)")
+    mo.add_argument("email")
     args = p.parse_args(argv)
     acc = get_accounts()
     if args.cmd == "list":
@@ -568,6 +826,12 @@ def main(argv: Optional[list] = None) -> int:
     if not row:
         print("No account with that email.")
         return 1
+    if args.cmd == "make-owner":
+        with acc._db() as db:
+            db.execute("UPDATE users SET is_owner = CASE WHEN id = ? THEN 1 ELSE 0 END", (row["id"],))
+        acc._sessions.clear()
+        print(f"{row['email']} is now the owner. Other accounts can use chat, files, pictures and voice only.")
+        return 0
     pw = getpass.getpass("New password: ")
     if pw != getpass.getpass("Repeat new password: "):
         print("The passwords don't match.")

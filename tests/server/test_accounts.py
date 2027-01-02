@@ -205,7 +205,7 @@ def test_forgot_without_mail_setup_says_so(env):
     signup(c)
     r = c.post("/v1/auth/forgot", json={"email": "mahi@example.com"})
     assert r.status_code == 503 and "isn't set up" in r.json()["detail"]
-    assert client(env).get("/v1/auth/config").json() == {"google_client_id": "", "mail": "none", "has_users": True}
+    assert client(env).get("/v1/auth/config").json() == {"google_client_id": "", "mail": "none", "has_users": True, "remote": False, "cloud": False}
 
 
 def test_reset_by_gmail_full_flow(env, monkeypatch):

@@ -575,6 +575,25 @@ async def research(req: ResearchRequest, request: Request) -> StreamingResponse:
     terminates the stream so clients can detect end-of-response without
     parsing the underlying ``[DONE]`` sentinel used by OpenAI-style routes.
     """
+    from openjarvis.server.public_access import on_cloud_host
+    from openjarvis.server.routes import is_guest
+
+    if is_guest() or on_cloud_host():
+        # the search below reads the owner's own connected data: other people
+        # get research on the public web instead
+        from openjarvis.server import web_research
+
+        async def frames() -> AsyncGenerator[str, None]:
+            async for event in web_research.run(
+                req.query, getattr(request.app.state, "engine", None), req.model or ""
+            ):
+                yield _sse(event)
+
+        return StreamingResponse(
+            frames(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
     active_engine = getattr(request.app.state, "engine", None)
     active_model = str(getattr(request.app.state, "model", "") or "")
     active_engine_key = str(getattr(request.app.state, "engine_name", "") or "")

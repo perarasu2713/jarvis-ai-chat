@@ -46,6 +46,8 @@ export default function App() {
   const optInModalSeen = useAppStore((s) => s.optInModalSeen);
   const optInModalOpen = useAppStore((s) => s.optInModalOpen);
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
+  // the analytics/giveaway question is for the owner only, not for visitors
+  const isOwner = useAuth((s) => s.user?.is_owner ?? true);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
   const savings = useAppStore((s) => s.savings);
   // the daily welcome comes first; other pop-ups wait for it
@@ -101,6 +103,7 @@ export default function App() {
 
   // Poll savings and optionally share to Supabase
   useEffect(() => {
+    if (!isOwner) return; // usage totals belong to the owner
     const refresh = () =>
       fetchSavings()
         .then((data) => {
@@ -135,7 +138,7 @@ export default function App() {
     refresh();
     const interval = setInterval(refresh, 30000);
     return () => clearInterval(interval);
-  }, [optInEnabled, optInDisplayName, optInEmail, optInAnonId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOwner, optInEnabled, optInDisplayName, optInEmail, optInAnonId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wait for desktop setup before fetching identity or marking the dialog seen.
   useEffect(() => offerAnalyticsChoice({
@@ -208,7 +211,7 @@ export default function App() {
       </Routes>
       <Toaster position="bottom-right" />
       {commandPaletteOpen && <CommandPalette />}
-      {optInModalOpen && !welcoming && (
+      {optInModalOpen && !welcoming && isOwner && (
         <OptInModal onClose={() => setOptInModalOpen(false)} />
       )}
     </>

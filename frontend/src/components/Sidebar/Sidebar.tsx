@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAuth } from '../../lib/auth';
 import { useNavigate, useLocation } from 'react-router';
 import {
   MessageSquare,
@@ -49,14 +50,20 @@ export function Sidebar() {
     navigate('/');
   };
 
+  // Only the owner sees the admin pages; other accounts use the chat.
+  const isOwner = useAuth((s) => s.user?.is_owner ?? true);
   const navItems = [
     { path: '/', icon: MessageSquare, label: 'Chat' },
-    { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
-    { path: '/data-sources', icon: Database, label: 'Data Sources' },
-    { path: '/agents', icon: Bot, label: 'Agents' },
-    { path: '/logs', icon: ScrollText, label: 'Logs' },
-    { path: '/settings', icon: Settings, label: 'Settings' },
-    { path: '/get-started', icon: Rocket, label: 'Get Started' },
+    ...(isOwner
+      ? [
+          { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
+          { path: '/data-sources', icon: Database, label: 'Data Sources' },
+          { path: '/agents', icon: Bot, label: 'Agents' },
+          { path: '/logs', icon: ScrollText, label: 'Logs' },
+          { path: '/settings', icon: Settings, label: 'Settings' },
+          { path: '/get-started', icon: Rocket, label: 'Get Started' },
+        ]
+      : []),
   ];
 
   return (

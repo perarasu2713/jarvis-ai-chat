@@ -21,6 +21,7 @@ local model. Summary-style questions get chunks spread over the whole file.
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import html
 import html.parser
@@ -39,14 +40,27 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from xml.etree import ElementTree as ET
 
-MAX_FILE_BYTES = 60 * 1024 * 1024
+from openjarvis.server.accounts import cloud_accounts, database_url, keep_blob
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+
+
+# a small cloud server sets lower limits (deploy/render/start.sh)
+MAX_FILE_BYTES = _env_int("JARVIS_MAX_FILE_MB", 60) * 1024 * 1024
 MAX_TEXT_CHARS = 3_000_000  # per file, after extraction
 MAX_ZIP_MEMBERS = 400
 # a folder uploaded from the page arrives as one zip named "<folder>.jarvisfolder.zip"
 FOLDER_SUFFIX = ".jarvisfolder.zip"
 FOLDER_TREE = "__folder_tree__.txt"
 MAX_FOLDER_MEMBERS = 6000
-MAX_FOLDER_TEXT_CHARS = 60_000_000
+MAX_FOLDER_TEXT_CHARS = _env_int("JARVIS_MAX_FOLDER_CHARS", 60_000_000)
+# text of recently used files kept in memory; the rest is read from disk again
+MAX_CACHE_CHARS = _env_int("JARVIS_FILE_CACHE_CHARS", 300_000_000)
 # files that explain a project: read first and put in the overview
 _KEY_FILES = re.compile(
     r"(?:^|/)(?:readme(?:\.\w+)?|pubspec\.yaml|package\.json|requirements\.txt|pyproject\.toml|setup\.py|"
@@ -1236,8 +1250,10 @@ class FileStore:
                 f.warning = ""  # a cloud vision model can look at it
         if kind == "image":
             try:
-                (self.root / f"{f.id}.jpg").write_bytes(jpeg_copy(data))
+                small = jpeg_copy(data)
+                (self.root / f"{f.id}.jpg").write_bytes(small)
                 has_picture = True
+                keep_blob(f"upload-image:{f.id}", small)
             except Exception:
                 pass  # unreadable image: questions use the description only
         with self._lock:
@@ -1329,17 +1345,50 @@ class FileStore:
             if file_id in self._cache:
                 return self._cache[file_id]
         path = self.root / f"{file_id}.json"
-        if not path.exists():
+        if not path.exists() and not self._restore(file_id):
             return None
         raw = json.loads(path.read_text(encoding="utf-8"))
         raw["chunks"] = [Chunk(**c) for c in raw.get("chunks", [])]
         f = ChatFile(**raw)
         with self._lock:
             self._cache[file_id] = f
+            self._trim_cache(keep=file_id)
         return f
 
+    def _trim_cache(self, keep: str) -> None:
+        """Forget the oldest files' text when memory use grows (call locked)."""
+        total = sum(f.chars for f in self._cache.values())
+        for fid in list(self._cache):
+            if total <= MAX_CACHE_CHARS:
+                break
+            if fid != keep and fid not in self._describing:
+                total -= self._cache.pop(fid).chars
+
+    def _restore(self, file_id: str) -> bool:
+        """Bring an upload back from the database after a cloud restart."""
+        acc = cloud_accounts()
+        if acc is None:
+            return False
+        try:
+            got = acc.get_blob(f"upload:{file_id}")
+            picture = acc.get_blob(f"upload-image:{file_id}") if got else None
+        except Exception:
+            return False
+        if not got:
+            return False
+        self.root.mkdir(parents=True, exist_ok=True)
+        if picture:
+            (self.root / f"{file_id}.jpg").write_bytes(picture[0])
+        (self.root / f"{file_id}.json").write_bytes(gzip.decompress(got[0]))
+        return True
+
     def _save(self, f: "ChatFile") -> None:
-        (self.root / f"{f.id}.json").write_text(json.dumps(asdict(f), ensure_ascii=False), encoding="utf-8")
+        raw = json.dumps(asdict(f), ensure_ascii=False).encode("utf-8")
+        (self.root / f"{f.id}.json").write_bytes(raw)
+        if database_url():
+            keep_blob(f"upload:{f.id}", gzip.compress(raw, 5))
+        with self._lock:
+            self._trim_cache(keep=f.id)
 
     def _vision_call(self, model: str, img: bytes, prompt: str, local: Callable[[], str]) -> str:
         if model == LOCAL_VISION:
@@ -1469,6 +1518,10 @@ class FileStore:
                 (self.root / f"{file_id}{suffix}").unlink()
             except OSError:
                 pass
+        acc = cloud_accounts()
+        if acc is not None:
+            acc.delete_blob(f"upload:{file_id}")
+            acc.delete_blob(f"upload-image:{file_id}")
         return True
 
 

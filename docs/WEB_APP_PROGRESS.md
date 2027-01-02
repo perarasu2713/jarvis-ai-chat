@@ -610,3 +610,16 @@ disk folder 5/5, big/right folder 9/9, voice 13/13.
 - Questions about pictures ("what is in this image", "how do I make a logo in Figma", "python code to generate an image") still get normal answers.
 - `scripts/check_pictures.py` checks which engines work with your keys.
 - Tests: server 794 passed; frontend 200 passed; browser pictures 9/9, memory 7/7, all 9/9, voice 13/13.
+
+## v21: safe public link from a laptop
+
+- `public_access.py`: visitors through a tunnel are never treated as "this computer"; people other than the owner use chat features only, with fair-use limits. `scripts/start-live.ps1` starts Jarvis, opens the link and checks it.
+
+## v22: cloud host (Render + Neon), privacy for guests
+
+- `deploy/render/`: Dockerfile and `start.sh` for a 512 MB host with no local models; settings come from environment variables. `DATABASE_URL` (Postgres) keeps accounts, chats, pictures and uploads, so nothing is lost when the host erases its disk.
+- **Privacy:** people other than the owner never get the owner's memory, persona files, tools, traces or connected data, and their chats are never stored in the owner's memory. Their Deep Research searches the public web (`web_research.py`).
+- Visitors' chats are saved to their own account (v21 blocked this).
+- The owner's email can only be used through Continue with Google on a cloud host.
+- NVIDIA models picked directly in the page are sent to NVIDIA.
+- Password-reset mail can go through a Gmail relay (`deploy/render/gmail-relay.gs`) where email ports are blocked.

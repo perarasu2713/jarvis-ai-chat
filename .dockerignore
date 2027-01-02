@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/__pycache__
+**/.venv
+.venv
+desktop
+rust
+tests
+docs
+assets
+src/openjarvis/server/static
+**/*.env
+**/*.db

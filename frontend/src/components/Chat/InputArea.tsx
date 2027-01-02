@@ -16,6 +16,7 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import { useAuth } from '../../lib/auth';
 import { useTtsStore } from '../../lib/tts';
 import { shouldSpeakReply } from '../../lib/voice-policy';
 import { asksToReplayLast, asksToSpeak, detectTextLang, requestedLang } from '../../lib/voiceLang';
@@ -129,9 +130,10 @@ export function InputArea() {
   const setStreamState = useAppStore((s) => s.setStreamState);
   const resetStream = useAppStore((s) => s.resetStream);
   const modelLoading = useAppStore((s) => s.modelLoading);
+  const isOwner = useAuth((s) => s.user?.is_owner ?? true);
   const deepResearch = useAppStore((s) => s.deepResearch);
   const setDeepResearch = useAppStore((s) => s.setDeepResearch);
-  const corpusSync = useResearchCorpusSync(deepResearch);
+  const corpusSync = useResearchCorpusSync(deepResearch && isOwner);
   // ── attachments (files, folders, photos) ──
   const chatKey = activeId || NEW_CHAT;
   const allAttachments = useAttachments((s) => s.byChat[chatKey]) || [];
@@ -170,7 +172,8 @@ export function InputArea() {
   });
   // 🔒 Private: attached files and pictures stay on this computer (local
   // models only). Off: the fast cloud models (Gemini, NVIDIA) may read them.
-  const [privateFiles, setPrivateFiles] = useState<boolean>(() => {
+  const onCloud = useAuth((s) => !!s.config?.cloud);
+  const [privateChoice, setPrivateFiles] = useState<boolean>(() => {
     try {
       // off unless the user turned it on (speed first; on = files stay local)
       return localStorage.getItem('openjarvis-private-v2') === 'on';
@@ -178,6 +181,7 @@ export function InputArea() {
       return false;
     }
   });
+  const privateFiles = privateChoice && !onCloud;
   const privateRef = useRef(privateFiles);
   useEffect(() => {
     privateRef.current = privateFiles;
@@ -966,7 +970,7 @@ export function InputArea() {
       // `done` event's usage payload — re-fetching here would overwrite
       // it with a potentially stale snapshot if the server's research
       // telemetry hasn't been merged into /v1/savings yet.
-      if (!deepResearch) {
+      if (!deepResearch && isOwner) {
         fetchSavings()
           .then((data) => useAppStore.getState().setSavings(data))
           .catch(() => {});
@@ -1191,7 +1195,7 @@ export function InputArea() {
               <Zap size={13} />
               Fast
             </button>
-            <button
+            {!onCloud && <button
               type="button"
               onClick={togglePrivate}
               aria-pressed={privateFiles}
@@ -1205,7 +1209,7 @@ export function InputArea() {
             >
               <Lock size={13} />
               Private
-            </button>
+            </button>}
           </div>
           <div className="flex-1" />
           {ttsState !== 'idle' && (

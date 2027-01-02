@@ -679,15 +679,42 @@ def save(data: bytes, meta: Dict[str, Any]) -> str:
     (d / f"{pid}.{ext}").write_bytes(data)
     meta = {**meta, "id": pid, "ext": ext, "owner": _owner_id(), "created": time.time()}
     (d / f"{pid}.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    from openjarvis.server.accounts import keep_blob
+
+    keep_blob(f"picture:{pid}", data, json.dumps(meta, ensure_ascii=False))  # cloud: files don't survive a restart
     return pid
+
+
+def _restore(pid: str) -> bool:
+    """Bring a picture back from the database after the server restarted."""
+    from openjarvis.server.accounts import cloud_accounts
+
+    acc = cloud_accounts()
+    if acc is None:
+        return False
+    got = acc.get_blob(f"picture:{pid}")
+    if not got:
+        return False
+    data, meta = got
+    try:
+        ext = json.loads(meta).get("ext", "jpg")
+    except ValueError:
+        return False
+    d = store_dir()
+    (d / f"{pid}.{ext}").write_bytes(data)
+    (d / f"{pid}.json").write_text(meta, encoding="utf-8")
+    return True
 
 
 def load_meta(pid: str) -> Optional[Dict[str, Any]]:
     """The picture's details, only for its owner (None otherwise)."""
     if not _ID.match(pid or ""):
         return None
+    path = store_dir() / f"{pid}.json"
+    if not path.exists():
+        _restore(pid)
     try:
-        meta = json.loads((store_dir() / f"{pid}.json").read_text(encoding="utf-8"))
+        meta = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     me = _owner_id()

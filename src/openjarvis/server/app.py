@@ -525,8 +525,10 @@ def create_app(
 
     app.add_middleware(TimezoneMiddleware)
 
-    # API key authentication middleware
-    if api_key:
+    # API key authentication middleware. With user accounts on, the sign-in
+    # middleware below already accepts this key as a Bearer token, so the
+    # web app (which signs in with a cookie) must not be blocked by it.
+    if api_key and not user_auth:
         try:
             from openjarvis.server.auth_middleware import AuthMiddleware
 
@@ -595,6 +597,21 @@ def create_app(
                 static_dir / "index.html",
                 headers=_NO_CACHE_HEADERS,
             )
+
+    @app.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
+    async def healthz():
+        """For uptime monitors: answers without touching the database, so a
+        free database can still pause when nobody is using the site."""
+        return {"ok": True}
+
+    # before the page catch-all route, so monitors get this answer
+    app.router.routes.insert(0, app.router.routes.pop())
+
+    # Outermost: visitors who arrive through a tunnel are never treated as
+    # "this computer" (see public_access.py).
+    from openjarvis.server.public_access import ProxyClientMiddleware
+
+    app.add_middleware(ProxyClientMiddleware)
 
     return app
 
