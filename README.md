@@ -17,7 +17,9 @@
   <img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="Apache 2.0">
 </p>
 
-**Live demo:** coming soon
+### [▶ Try the live demo](https://jarvis-ai-chat-k4q8.onrender.com)
+
+<sub>Create a free account or continue with Google.</sub>
 
 </div>
 
@@ -282,7 +284,7 @@ Every feature was also checked end to end in a real browser with Playwright, usi
 ---
 
 ## Roadmap
-- [ ] Public deployment with a live demo link
+- [x] Public deployment with a [live demo](https://jarvis-ai-chat-k4q8.onrender.com)
 - [ ] Picture editing from your own uploaded photos
 - [ ] Shared chats and team workspaces
 - [ ] Mobile-friendly install as an app (PWA)

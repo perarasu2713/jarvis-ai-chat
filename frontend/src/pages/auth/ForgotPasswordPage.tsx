@@ -59,7 +59,7 @@ export function ForgotPasswordPage() {
   return (
     <AuthShell
       title="Reset your password"
-      subtitle="Enter the email you use for Jarvis and we\u2019ll send you a link to choose a new password."
+      subtitle="Enter the email you use for Jarvis and we’ll send you a link to choose a new password."
       footer={back}
     >
       {error && <Alert>{error}</Alert>}
