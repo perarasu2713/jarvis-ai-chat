@@ -23,6 +23,8 @@ services:
         sync: false
       - key: CLOUDFLARE_API_TOKEN
         sync: false
+      - key: TAVILY_API_KEY       # free web search for Deep Research
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GMAIL_RELAY_URL

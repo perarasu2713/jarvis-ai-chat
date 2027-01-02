@@ -56,6 +56,8 @@ export function saveScoped(key: SyncedKey, value: string): void {
   try {
     localStorage.setItem(k, value);
     localStorage.setItem(stampKey(key), String(Date.now()));
+    // until the server has it: a page refresh right now must keep this copy
+    localStorage.setItem(`${stampKey(key)}:unsent`, '1');
   } catch {
     /* storage full: the server copy below still keeps it */
   }
@@ -76,7 +78,8 @@ async function flush(key: SyncedKey): Promise<void> {
   const ok = await putServer(key, value);
   if (ok) {
     try {
-      localStorage.removeItem(`${stampKey(key)}:unsent`);
+      // (something newer may have been saved while this was being sent)
+      if (!pending.has(key)) localStorage.removeItem(`${stampKey(key)}:unsent`);
     } catch { /* ignore */ }
   } else {
     try {

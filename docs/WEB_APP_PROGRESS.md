@@ -636,3 +636,16 @@ disk folder 5/5, big/right folder 9/9, voice 13/13.
 - A code works once, for 30 minutes, with at most 10 tries an hour per email. Codes are refused by the link endpoints.
 - The server log says what happened to each request ("accepted by gmail-relay", "NOT sent", "no account with that email"), without emails or codes.
 - Not proven here: delivery to other people's inboxes through real Gmail.
+
+## v26: Deep Research that reads real websites
+
+Found in the user's log: "live search wasn't available" (DuckDuckGo refuses cloud servers), results about DeepSeek and DeepL for "deep and shallow neural network", an answer cut off half-way, and answers written from search summaries only.
+
+- `web_search.py`: Tavily with a free key (`TAVILY_API_KEY`), then Tavily without a key, DuckDuckGo, Wikipedia. Pages are read over a connection to an address checked to be public, also after each redirect; the HTML reader stays fast on hostile pages.
+- `web_research.py`: plan (3 to 5 searches, knows the last messages) -> search in parallel -> drop off-topic results -> read up to 7 pages (2 per website) and keep the passages that bear on the question -> check for gaps, one more round -> write -> check citations.
+- A model that drops out, hits its length limit or closes quietly is continued by the next one (`finish_reasons` in `cloud_router.py`).
+- Citations: numbers without a source are removed, a figure credited to the wrong source is moved to the right one, and a figure found in no source is pointed out. Claims without figures are not checked.
+- The page shows the pages being read and a source list; "Copy answer" includes the sources; `$14` is money, not a formula.
+- An owner who connected no data of their own gets web research on the laptop too.
+- **All chats:** refreshing within about a second of an answer finishing no longer loses it.
+- Tests: server 875 passed (2 need internet), frontend 204, browser run on the cloud build 13/13 with stand-in services. Not proven here: real Tavily and real Gemini.

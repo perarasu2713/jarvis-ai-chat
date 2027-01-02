@@ -89,15 +89,21 @@ def test_guest_research_uses_the_web_not_the_owners_data(monkeypatch):
         raise AssertionError("opened the owner's knowledge store")
 
     monkeypatch.setattr(research_router, "KnowledgeStore", forbidden)
-    monkeypatch.setattr(web_research, "search_web", lambda q, limit=6: [{"title": "Solar", "url": "https://www.example.org/a", "text": "Solar costs fell."}])
+
+    async def search(q, *, limit=6, topic="general", client=None):
+        return [{"title": "Solar", "url": "https://www.example.org/a", "text": "Solar cost in India fell.", "raw": "Solar cost in India fell. " * 40, "date": "", "score": 0.9}], "tavily"
+
+    monkeypatch.setattr(web_research.web_search, "search", search)
 
     async def avail():
         return None
 
     async def stream(engine, name, msgs, temp, mx):
         system = msgs[0].content
-        if "JSON array" in system:
-            yield '["solar cost india", "wind cost india"]'
+        if "You plan web research" in system:
+            yield '{"question": "solar or wind?", "searches": ["solar cost india", "wind cost india"]}'
+        elif "You check research notes" in system:
+            yield '{"searches": []}'
         else:
             assert "[1] Solar" in msgs[1].content
             yield "Solar is cheaper [1]."
@@ -118,7 +124,11 @@ def test_guest_research_uses_the_web_not_the_owners_data(monkeypatch):
 def test_research_says_so_when_search_is_down(monkeypatch):
     from openjarvis.server import fallback, web_research
 
-    monkeypatch.setattr(web_research, "search_web", lambda q, limit=6: [])
+
+    async def search(q, *, limit=6, topic="general", client=None):
+        return [], ""
+
+    monkeypatch.setattr(web_research.web_search, "search", search)
 
     async def avail():
         return None

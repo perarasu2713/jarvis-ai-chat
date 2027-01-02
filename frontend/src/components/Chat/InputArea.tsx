@@ -596,6 +596,11 @@ export function InputArea() {
           content,
           selectedModel,
           controller.signal,
+          // the last messages before this one, so follow-up questions work
+          apiMessages
+            .slice(0, -1)
+            .slice(-4)
+            .map((m) => ({ role: m.role, content: m.content.slice(0, 1500) })),
         )) {
           if (ev.type === 'search_call') {
             const trace: ResearchSearchTrace = {
@@ -624,7 +629,8 @@ export function InputArea() {
               message: `Search: "${trace.query}"${trace.person ? ` (person: ${trace.person})` : ''}`,
             });
           } else if (ev.type === 'search_result') {
-            const pending = [...researchTraces].reverse().find((t) => t.status === 'pending');
+            const waiting = [...researchTraces].reverse().filter((t) => t.status === 'pending');
+            const pending = waiting.find((t) => t.query === ev.query) ?? waiting[0];
             if (pending) {
               pending.status = 'complete';
               pending.numHits = ev.num_hits;
@@ -647,6 +653,29 @@ export function InputArea() {
               [...researchTraces],
               flushSources(),
             );
+          } else if (ev.type === 'reading') {
+            researchTraces.push({
+              id: generateId(),
+              query: '',
+              status: 'pending',
+              numHits: ev.pages,
+              sites: ev.sites,
+            });
+            setStreamState({ phase: `Reading ${ev.pages} pages` });
+            updateLastAssistant(
+              convId, accumulatedContent, undefined, undefined, undefined, undefined,
+              [...researchTraces], flushSources(),
+            );
+          } else if (ev.type === 'sources') {
+            for (const t of researchTraces) if (t.sites) t.status = 'complete';
+            for (const src of ev.sources) researchSourcesByRef.set(src.ref, src);
+            updateLastAssistant(
+              convId, accumulatedContent, undefined, undefined, undefined, undefined,
+              [...researchTraces], flushSources(),
+            );
+          } else if (ev.type === 'final_text') {
+            accumulatedContent = ev.text;
+            setStreamState({ content: accumulatedContent, phase: '' });
           } else if (ev.type === 'synthesis') {
             if (!ttftMs) ttftMs = Date.now() - startTime;
             accumulatedContent += ev.text;

@@ -72,6 +72,8 @@ export interface ResearchSource {
   sender?: string;
   date?: string;
   url?: string;
+  /** the website, for web sources */
+  source?: string;
 }
 
 export interface ResearchSearchTrace {
@@ -82,6 +84,8 @@ export interface ResearchSearchTrace {
   status: 'pending' | 'complete';
   numHits?: number;
   topTitles?: string[];
+  /** set on a "reading" step: the websites being read */
+  sites?: string[];
 }
 
 export type ResearchEvent =
@@ -95,11 +99,17 @@ export type ResearchEvent =
     }
   | {
       type: 'search_result';
+      /** which search finished (several run at once) */
+      query?: string;
       num_hits: number;
       top_titles?: string[];
       sources?: ResearchSource[];
     }
+  | { type: 'reading'; pages: number; sites: string[] }
+  | { type: 'sources'; sources: ResearchSource[] }
   | { type: 'synthesis'; text: string }
+  /** the whole answer again, after its citations were checked */
+  | { type: 'final_text'; text: string }
   | {
       type: 'system_metrics';
       power_w: number;

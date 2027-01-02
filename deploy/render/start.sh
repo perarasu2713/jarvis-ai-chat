@@ -9,7 +9,7 @@ fi
 mkdir -p "$HOME/.openjarvis"
 umask 077
 : > "$HOME/.openjarvis/cloud-keys.env"
-for k in GEMINI_API_KEY NIM_API_KEY CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN POLLINATIONS_API_KEY; do
+for k in GEMINI_API_KEY NIM_API_KEY CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN POLLINATIONS_API_KEY TAVILY_API_KEY; do
   eval v=\"\${$k:-}\"
   if [ -n "$v" ]; then printf '%s=%s\n' "$k" "$v" >> "$HOME/.openjarvis/cloud-keys.env"; fi
 done

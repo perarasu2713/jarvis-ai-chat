@@ -52,7 +52,7 @@ Most chatbots answer typed questions in English and lose track of your files whe
     <td width="33%" valign="top"><h3>🎨 Draws and checks pictures</h3>Describe a picture in any words. Jarvis plans it, draws it with FLUX.2, and checks the result against your request.</td>
   </tr>
   <tr>
-    <td valign="top"><h3>🔎 Researches the web</h3>Deep Research plans its own searches, reads the results and writes an answer with sources.</td>
+    <td valign="top"><h3>🔎 Researches the web</h3>Deep Research searches the web, reads pages from several websites, and writes an answer with numbered sources.</td>
     <td valign="top"><h3>🔁 Switches models by itself</h3>If one free model fails or runs out of quota, the next continues the same answer.</td>
     <td valign="top"><h3>🔐 Keeps accounts separate</h3>Each person has their own account, chats, files and pictures, saved and restored on any device.</td>
   </tr>
@@ -141,8 +141,12 @@ Most chatbots answer typed questions in English and lose track of your files whe
 
 ### 🔎 Deep Research
 
-- Plans two or three web searches, each covering a different part of the question.
-- Reads the results, then writes one answer that cites its sources.
+- **Plans** three to five precise searches, using the conversation so follow-up questions work.
+- **Filters** out results that aren't about the topic, and favours official and trusted websites.
+- **Reads the pages,** not just the search summaries, and keeps the passages that matter.
+- **Looks for gaps** and searches once more if something important is missing.
+- **Cites its sources** with numbered links and a source list.
+- **Checks its figures.** A number credited to the wrong source is corrected, and one that no source contains is pointed out.
 
 ### 👤 Accounts that follow you
 
@@ -194,7 +198,7 @@ flowchart TB
     STYLE --> CHAIN{{Model chain}}
     FILES --> CHAIN
     WEB --> CHAIN
-    WEB --> DDG[Web search]
+    WEB --> DDG[Tavily web search]
     CHAIN --> G[Google Gemini]
     CHAIN --> N[NVIDIA NIM]
     PIC --> CF[Cloudflare Workers AI, FLUX.2]
@@ -216,6 +220,20 @@ sequenceDiagram
     J->>N: Sends the question and the half-written answer
     N-->>J: Continues from the same sentence
     J-->>User: Shows one continuous answer
+```
+
+### How Deep Research works
+
+```mermaid
+flowchart LR
+    Q[Question and<br>chat so far] --> P[Plan 3 to 5<br>searches]
+    P --> S[Search<br>in parallel]
+    S --> F[Drop off-topic<br>results]
+    F --> R[Read pages from<br>different websites]
+    R --> G{Anything<br>missing?}
+    G -->|Yes, once| S
+    G -->|No| W[Write with<br>numbered sources]
+    W --> C[Check figures<br>against the sources]
 ```
 
 ### How a picture is made
@@ -285,7 +303,7 @@ flowchart LR
   <img src="https://img.shields.io/badge/Edge%20TTS-0078D4?style=for-the-badge" alt="Edge TTS">
   <img src="https://img.shields.io/badge/gTTS-4285F4?style=for-the-badge&logo=googletranslate&logoColor=white" alt="gTTS">
   <img src="https://img.shields.io/badge/Kokoro-7048E8?style=for-the-badge" alt="Kokoro">
-  <img src="https://img.shields.io/badge/Web%20search-C2410C?style=for-the-badge&logo=duckduckgo&logoColor=white" alt="Web search">
+  <img src="https://img.shields.io/badge/Tavily%20search-C2410C?style=for-the-badge" alt="Tavily search">
 </p>
 
 **Cloud and delivery**
@@ -338,7 +356,8 @@ flowchart LR
 | **Pictures** | Cloudflare Workers AI | FLUX.2 [klein] 9B and 4B, FLUX.1 [schnell] |
 | | Pollinations | Last backup |
 | **Voice** | Edge TTS, gTTS, Kokoro, Web Speech API | Spoken answers, each backing up the one before |
-| **Research** | ddgs | Web search for Deep Research |
+| **Research** | Tavily | Web search and page text for Deep Research |
+| | DuckDuckGo, Wikipedia | Backups when Tavily is unavailable |
 | **Accounts** | scrypt, HttpOnly cookies | Passwords and sessions |
 | | Google Identity Services | Continue with Google |
 | | Google Apps Script, Gmail | Password-reset emails |
@@ -363,6 +382,7 @@ Real problems that came up while building this, and how they were solved:
 | The free server has 512 MB of memory and erases its disk on restart | Memory-capped caches, no local models online, and everything important kept in PostgreSQL |
 | Render's free plan blocks email ports | A small Google Apps Script sends the email over HTTPS |
 | Password-reset emails with a link didn't reach other people's inboxes | The email now carries a 6-digit code and no link |
+| Research results about "DeepSeek" came back for "deep neural network", and cloud servers were blocked by the search site | A search service made for AI agents, a relevance filter, and a check of every cited figure |
 | A public link could have exposed the owner's own data | Visitors get chat features only, with no access to the owner's memory, tools or connected accounts |
 | Language models get large multiplications wrong | Plain arithmetic is computed exactly by the server |
 
@@ -418,6 +438,9 @@ NIM_API_KEY=your-nvidia-key
 # Optional: best free pictures
 CLOUDFLARE_ACCOUNT_ID=your-account-id
 CLOUDFLARE_API_TOKEN=your-workers-ai-token
+
+# Optional: 1,000 free web searches a month for Deep Research
+TAVILY_API_KEY=your-tavily-key
 ```
 
 <details>
@@ -505,6 +528,7 @@ flowchart LR
    | `GOOGLE_CLIENT_ID` | Recommended | Continue with Google, which the owner needs to sign in |
    | `NIM_API_KEY` | Optional | Backup chat models |
    | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Optional | FLUX.2 pictures |
+   | `TAVILY_API_KEY` | Recommended | Web search for Deep Research ([free key](https://app.tavily.com)) |
    | `GMAIL_RELAY_URL`, `GMAIL_RELAY_SECRET` | Optional | Password-reset emails ([script and setup](deploy/render/gmail-relay.gs)) |
 
 4. Deploy, then add the site's address to your Google client's **Authorized JavaScript origins**.
@@ -522,7 +546,7 @@ flowchart LR
 - **Reset codes** work once, expire after 30 minutes and allow a limited number of tries.
 - **Visitors are separated from the owner.** They can't reach the owner's memory, settings, tools or connected accounts.
 - **Keys stay out of the repository,** and are never sent to the browser.
-- **Uploaded files and web pages** are treated as untrusted content.
+- **Uploaded files and web pages** are treated as untrusted content, and Deep Research can only open public websites.
 - **Fair-use limits** protect the live demo from abuse.
 - **Private mode** keeps file questions on local models when you run Jarvis on your own computer.
 
@@ -563,7 +587,8 @@ jarvis-ai-chat/
 │   ├── chat_files.py         # file reading, folder engine, BM25 search
 │   ├── folder_local.py       # reads folders straight from disk
 │   ├── image_gen.py          # picture planner, engines and checker
-│   ├── web_research.py       # Deep Research on the web
+│   ├── web_research.py       # Deep Research: plan, read, write, check
+│   ├── web_search.py         # web search services and safe page reading
 │   ├── voice.py              # speech in 9 languages
 │   ├── cloud_stt.py          # Gemini speech-to-text
 │   └── quick_math.py         # exact arithmetic

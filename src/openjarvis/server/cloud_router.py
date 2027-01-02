@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 from typing import Any, Optional, Sequence
 
 import httpx
@@ -311,6 +312,13 @@ def _thinking_options(model: str) -> list[Optional[dict[str, Any]]]:
     return _THINKING_TRIES[start:]
 
 
+# A caller that wants to know why Gemini stopped (length limit, ...) puts a
+# list here; the reason of each finished stream is appended to it.
+finish_reasons: ContextVar[Optional[list[str]]] = ContextVar(
+    "gemini_finish_reasons", default=None
+)
+
+
 async def _stream_google(
     model: str,
     messages: Sequence[Message],
@@ -349,6 +357,8 @@ async def _stream_google(
                     )
                 if thinking is not None or n:
                     _thinking_ok[model] = _THINKING_TRIES.index(thinking)
+                seen = finish_reasons.get()
+                before = len(seen) if seen is not None else 0
                 async for line in resp.aiter_lines():
                     if not line.startswith("data: "):
                         continue
@@ -363,12 +373,17 @@ async def _stream_google(
                         .get("content", {})
                         .get("parts", [])
                     )
+                    reason = (chunk.get("candidates") or [{}])[0].get("finishReason")
+                    if reason and seen is not None:
+                        seen.append(str(reason))
                     for part in parts:
                         if part.get("thought"):
                             continue  # the model's private reasoning
                         text = part.get("text", "")
                         if text:
                             yield text
+                if seen is not None and len(seen) == before:
+                    seen.append("CUT")  # closed without saying it was finished
                 return
 
 

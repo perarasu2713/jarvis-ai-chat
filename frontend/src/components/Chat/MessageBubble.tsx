@@ -9,7 +9,9 @@ import 'katex/dist/katex.min.css';
 import { Copy, Check, FileText, Download, Maximize2 } from 'lucide-react';
 import { AudioPlayer } from './AudioPlayer';
 import { ToolCallCard } from './ToolCallCard';
+import { ResearchSources } from './ResearchSources';
 import { ResearchTimeline } from './ResearchTimeline';
+import { citedSources, keepMoney, withSourceList } from '../../lib/researchText';
 import { rehypeCitations } from '../../lib/rehype-citations';
 import { XRayFooter } from './XRayFooter';
 import { Halo } from '../ui/Halo';
@@ -160,6 +162,11 @@ export function MessageBubble({ message, isLive = false }: Props) {
     return m;
   }, [message.researchSources]);
 
+  const cited = useMemo(
+    () => citedSources(cleanContent, message.researchSources),
+    [cleanContent, message.researchSources],
+  );
+
   const rehypePlugins = useMemo(() => {
     const base: any[] = [[rehypeHighlight, { detect: true }], rehypeKatex];
     if (sourcesMap.size > 0) base.push([rehypeCitations, { sources: sourcesMap }]);
@@ -240,14 +247,15 @@ export function MessageBubble({ message, isLive = false }: Props) {
               img: ChatImage,
             }}
           >
-            {cleanContent}
+            {message.isResearch ? keepMoney(cleanContent) : cleanContent}
           </ReactMarkdown>
         </div>
       )}
+      {!isLive && <ResearchSources sources={cited} />}
 
       {/* Footer: copy + read aloud + x-ray */}
       <div className="flex items-center gap-2 mt-1.5">
-        <CopyMessageButton content={cleanContent} />
+        <CopyMessageButton content={withSourceList(cleanContent, cited)} />
         {!isUser && !isLive && (
           <SpeakMessageButton messageId={message.id} content={cleanContent} />
         )}

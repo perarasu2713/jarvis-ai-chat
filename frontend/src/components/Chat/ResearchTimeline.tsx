@@ -31,9 +31,12 @@ function formatTimeRange(tr: TimeRange | string | undefined): string | null {
 }
 
 function summarizeTraces(traces: ResearchSearchTrace[]): string {
-  const n = traces.length;
-  const hits = traces.reduce((s, t) => s + (t.numHits ?? 0), 0);
+  const searches = traces.filter((t) => !t.sites);
+  const n = searches.length;
+  const hits = searches.reduce((s, t) => s + (t.numHits ?? 0), 0);
   const searchLabel = `${n} ${n === 1 ? 'search' : 'searches'}`;
+  const pages = traces.reduce((s, t) => s + (t.sites ? (t.numHits ?? 0) : 0), 0);
+  if (pages > 0) return `${searchLabel} · ${pages} ${pages === 1 ? 'page' : 'pages'} read`;
   if (hits === 0) return searchLabel;
   return `${searchLabel} · ${hits} ${hits === 1 ? 'result' : 'results'}`;
 }
@@ -87,14 +90,16 @@ function TimelineStep({
           color: active ? 'var(--color-accent)' : 'var(--color-text-tertiary)',
         }}
       >
-        Search {index}
+        {trace.sites ? 'Reading' : `Search ${index}`}
       </div>
 
       <div
         className="text-sm"
         style={{ color: 'var(--color-text)', fontWeight: 450 }}
       >
-        “{trace.query}”
+        {trace.sites
+          ? `${trace.numHits} ${trace.numHits === 1 ? 'page' : 'pages'}: ${trace.sites.slice(0, 4).join(', ')}${trace.sites.length > 4 ? ' and more' : ''}`
+          : `“${trace.query}”`}
       </div>
 
       {meta.length > 0 && (
@@ -116,7 +121,7 @@ function TimelineStep({
             style={{ background: 'var(--color-accent)' }}
           />
         </div>
-      ) : trace.numHits != null ? (
+      ) : trace.numHits != null && !trace.sites ? (
         <div
           className="text-[11px] mt-1"
           style={{ color: 'var(--color-text-tertiary)' }}
@@ -209,7 +214,7 @@ export function ResearchTimeline({ traces, isLive, hasContent }: Props) {
             {traces.map((t, i) => (
               <TimelineStep
                 key={t.id}
-                index={i + 1}
+                index={traces.slice(0, i + 1).filter((x) => !x.sites).length}
                 trace={t}
                 isLive={isLive}
               />

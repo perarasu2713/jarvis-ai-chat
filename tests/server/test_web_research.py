@@ -1,0 +1,367 @@
+# ruff: noqa: E501
+"""Deep Research on the web: search services, page reading, the agent, citations."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from openjarvis.server import fallback, web_research, web_search
+
+
+@pytest.fixture(autouse=True)
+def clean(monkeypatch):
+    web_search.reset()
+    fallback.COOLDOWN.until.clear()
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.setattr(web_search, "tavily_key", lambda: __import__("os").environ.get("TAVILY_API_KEY", ""))
+    yield
+    web_search.reset()
+
+
+def client(handler):
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def find(query, handler, **kw):
+    async def go():
+        async with client(handler) as c:
+            return await web_search.search(query, client=c, **kw)
+
+    return asyncio.run(go())
+
+
+HIT = {"title": "Solar in India", "url": "https://mnre.gov.in/solar", "content": "Solar reached 130 GW.", "raw_content": "Solar reached 130 GW. " * 60, "score": 0.9, "published_date": "2026-11-02"}
+
+
+# ── search services ─────────────────────────────────────────────────────
+
+
+def test_tavily_with_a_key_asks_for_page_text(monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-x")
+    seen = []
+
+    def handler(req):
+        seen.append((req.headers.get("authorization"), req.headers.get("x-tavily-access-mode"), json.loads(req.content)))
+        return httpx.Response(200, json={"results": [HIT, {"title": "bad", "url": "javascript:alert(1)"}]})
+
+    rows, service = find("solar power india 2026", handler)
+    assert service == "tavily" and [r["url"] for r in rows] == ["https://mnre.gov.in/solar"]
+    auth, mode, body = seen[0]
+    assert auth == "Bearer tvly-x" and mode is None
+    assert body["include_raw_content"] is True and body["search_depth"] == "basic"
+    assert rows[0]["raw"].startswith("Solar reached") and rows[0]["date"] == "2026-11-02"
+    find("Solar Power India 2026", handler)  # the same search again costs nothing
+    assert len(seen) == 1
+
+
+def test_each_search_service_backs_up_the_one_before(monkeypatch):
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-x")
+    calls = []
+
+    async def blocked(query, limit):
+        calls.append("ddgs")
+        raise web_search.SearchDown("RatelimitException", 180)
+
+    monkeypatch.setattr(web_search, "_ddgs", blocked)
+
+    def handler(req):
+        if "tavily" in req.url.host:
+            calls.append("key" if req.headers.get("authorization") else "keyless")
+            if calls[-1] == "key":
+                return httpx.Response(432, json={"detail": {"error": "limit"}})
+            return httpx.Response(200, json={"message": "You have reached the keyless limit. Sign up for a key."})
+        calls.append("wikipedia")
+        return httpx.Response(200, json={"query": {"pages": {"5": {"title": "Solar power in India", "index": 1, "fullurl": "https://en.wikipedia.org/wiki/Solar_power_in_India", "extract": "Solar power in India grew."}}}})
+
+    rows, service = find("solar power india", handler)
+    assert calls == ["key", "keyless", "ddgs", "wikipedia"] and service == "wikipedia" and "Wikipedia" in rows[0]["title"]
+    calls.clear()
+    find("wind power india", handler)
+    assert calls == ["wikipedia"]  # services that said no aren't asked again straight away
+
+
+# ── relevance ───────────────────────────────────────────────────────────
+
+
+def row(title, url, text="", **kw):
+    return {"title": title, "url": url, "text": text, "raw": "", "score": None, "date": "", **kw}
+
+
+def test_results_about_something_else_are_dropped():
+    """From the user's log: "deep and shallow neural network" found DeepSeek and DeepL."""
+    q, full = "deep vs shallow neural network", "compare deep and shallow neural network"
+    assert not web_research.relevant(row("DeepSeek", "https://www.deepseek.com/", "DeepSeek, unravel the mystery of AGI. Chat with DeepSeek AI."), q, full)
+    assert not web_research.relevant(row("DeepL Translate", "https://www.deepl.com/en/translator", "Translate texts and full document files instantly."), q, full)
+    assert web_research.relevant(row("Shallow vs deep networks", "https://example.edu/nn", "A shallow neural network has one hidden layer."), q, full)
+    assert web_research.relevant(row("Deep learning", "https://example.org/neural-networks", "Networks with many layers learn deep features."), q, full)
+
+
+def test_relevance_keeps_indian_scripts():
+    assert web_research.words("பைத்தான் என்றால் என்ன")[0] == "பைத்தான்"
+    assert web_research.relevant(row("பைத்தான் மொழி", "https://ta.wikipedia.org/x", "பைத்தான் ஒரு நிரலாக்க மொழி"), "பைத்தான் மொழி", "பைத்தான் மொழி")
+
+
+def test_pages_come_from_different_websites_and_every_search():
+    rows = [row(f"A{i}", f"https://a.com/{i}", query="q1", rank=i, found=1, score=0.9) for i in range(6)]
+    rows += [row("Gov", "https://x.gov.in/r", query="q2", rank=0, found=1, score=0.5), row("Quora", "https://quora.com/r", query="q2", rank=1, found=1, score=0.7)]
+    got = [r["url"] for r in web_research.choose(rows, limit=4)]
+    assert sum("//a.com" in u for u in got) == 2 and "https://x.gov.in/r" in got
+
+
+def test_the_passage_that_answers_is_found_deep_in_a_long_page():
+    filler = "\n".join(f"Paragraph {i} about gardening and the weather in spring, with nothing useful." for i in range(300))
+    page = filler + "\nA shallow neural network has exactly one hidden layer, while a deep neural network has several.\n" + filler
+    got = web_research.best_passages([page], "deep and shallow neural network")[0]
+    assert "exactly one hidden layer" in got and len(got) <= web_research.CHARS_PER_PAGE + 50
+
+
+# ── reading pages safely ────────────────────────────────────────────────
+
+
+def read(url, handler):
+    async def go():
+        async with client(handler) as c:
+            return await web_search.read_page(url, c)
+
+    return asyncio.run(go())
+
+
+def test_reads_the_article_without_menus(monkeypatch):
+    monkeypatch.setattr(web_search, "public_address", lambda host: "93.184.216.34")
+    seen = []
+
+    def handler(req):
+        seen.append((req.url.host, req.headers["host"], req.extensions.get("sni_hostname")))
+        body = "<title>Report</title><nav>Home About Contact us today</nav><main>" + "<p>Wind power reached 54 GW in 2026 according to the ministry.</p>" * 40 + "</main><footer>Cookies policy and terms of use</footer><script>steal()</script>"
+        return httpx.Response(200, html=body)
+
+    text = read("https://example.org/report", handler)
+    assert "54 GW" in text and "Report" in text and "Cookies" not in text and "About Contact" not in text and "steal" not in text
+    # connected to the checked address, with the site's own name for TLS
+    assert seen == [("93.184.216.34", "example.org", "example.org")]
+
+
+@pytest.mark.parametrize("bad", ["<script" * 90000, "<nav>" * 90000, "<!--" * 90000, "<title" * 90000, "<" * 400000, "<a x=' " * 90000])
+def test_a_hostile_page_cannot_keep_the_server_busy(bad):
+    import time
+
+    start = time.process_time()
+    web_search.page_text(bad)
+    assert time.process_time() - start < 4
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1/x", "http://169.254.169.254/latest/meta-data", "http://localhost/x", "http://2130706433/", "http://[::1]/", "file:///etc/passwd", "http://u:p@1.1.1.1/", "https://1.1.1.1:8443/"])
+def test_never_opens_addresses_inside_the_network(url):
+    def handler(req):
+        raise AssertionError(f"connected to {req.url}")
+
+    assert read(url, handler) == ""
+
+
+def test_a_redirect_into_the_network_is_refused(monkeypatch):
+    real = web_search.public_address
+    monkeypatch.setattr(web_search, "public_address", lambda host: "93.184.216.34" if host == "example.org" else real(host))
+    hosts = []
+
+    def handler(req):
+        hosts.append(req.headers["host"])
+        return httpx.Response(302, headers={"location": "http://169.254.169.254/secret"})
+
+    assert read("https://example.org/go", handler) == "" and hosts == ["example.org"]
+
+
+# ── citations ───────────────────────────────────────────────────────────
+
+
+def guard(count, *pieces):
+    g = web_research.CitationGuard(count)
+    return "".join(g.feed(p) for p in pieces) + g.flush()
+
+
+def test_source_numbers_are_cleaned_while_streaming():
+    assert guard(3, "Cost fell [1", "](https://a.org/x", "). Then rose [2, 9] and 【3】 [Source 1].") == "Cost fell [1]. Then rose [2] and [3] [1]."
+    assert guard(2, "Made up [7].").replace(web_research.NO_SOURCE, "") == "Made up ."
+    assert guard(1, "```py\nx = a[", "5]\n```\nDone [1]") == "```py\nx = a[5]\n```\nDone [1]"
+    assert guard(1, "See [the docs](https://x.org) now") == "See [the docs](https://x.org) now"
+
+
+def test_wrong_source_number_is_corrected_and_unknown_figures_are_flagged():
+    evidence = ["Solar capacity was 132.85 GW in 2026.", "Wind capacity stood at 54.1 GW.", "Tariffs were Rs 2.15 per unit."]
+    text = "Solar has 133 GW [1]. Wind has 54.1 GW [1]. Tariffs are Rs 2.15 [3]. In 2026 it grew [2]. Hydro has 777 GW [2]."
+    fixed, doubtful = web_research.check_citations(text, evidence)
+    assert "133 GW [1]" in fixed and "54.1 GW [2]" in fixed and "2.15 [3]" in fixed and "grew [2]" in fixed
+    assert doubtful == ["Hydro has 777 GW."]
+    # a made-up source number: kept honest by the figure itself
+    made_up = guard(3, "Wind has 54.1 GW [8]. Coal has 999 GW [9]. Nice [9].")
+    fixed, doubtful = web_research.check_citations(made_up, evidence)
+    assert fixed == "Wind has 54.1 GW [2]. Coal has 999 GW. Nice." and doubtful == ["Coal has 999 GW."]
+    table = "| Solar | 132.85 GW [2] | Wind | 54.1 GW [2] |"
+    assert web_research.check_citations(table, evidence)[0] == "| Solar | 132.85 GW [1] | Wind | 54.1 GW [2] |"
+
+
+# ── the whole agent ─────────────────────────────────────────────────────
+
+
+PLAN = {"question": "Compare deep and shallow neural networks", "searches": [{"q": "deep neural network vs shallow neural network", "type": "general"}, {"q": "universal approximation theorem shallow network depth", "type": "general"}]}
+
+
+def agent(monkeypatch, *, results, answer, gap='{"searches": []}', plan=None, models=("m1", "m2"), **kw):
+    prompts, searched = [], []
+
+    async def search(q, *, limit=6, topic="general", client=None):
+        searched.append((q, topic))
+        return [dict(r) for r in results(q)], "tavily"
+
+    async def stream(engine, name, msgs, temp, mx):
+        system = msgs[0].content
+        prompts.append(SimpleNamespace(model=name, system=system, user=msgs[1].content, count=len(msgs)))
+        if "You plan web research" in system:
+            yield json.dumps(plan or PLAN)
+        elif "You check research notes" in system:
+            yield gap
+        else:
+            async for t in answer(name, msgs):
+                yield t
+
+    async def avail():
+        return None
+
+    async def no_page(url, c):
+        return ""
+
+    monkeypatch.setattr(web_search, "search", search)
+    monkeypatch.setattr(web_search, "read_page", no_page)
+    monkeypatch.setattr(fallback, "availability", avail)
+    monkeypatch.setattr(fallback, "plan", lambda *a, **k: list(models))
+    monkeypatch.setattr(fallback, "open_model_stream", stream)
+
+    async def go():
+        return [e async for e in web_research.run("compare deep and shallow neural network", None, **kw)]
+
+    events = asyncio.run(go())
+    text = "".join(e["text"] for e in events if e["type"] == "synthesis")
+    final = next((e["text"] for e in events if e["type"] == "final_text"), text)
+    return SimpleNamespace(events=events, text=text, final=final, prompts=prompts, searched=searched)
+
+
+def pages(q):
+    n = abs(hash(q)) % 1000
+    good = "A shallow neural network has 1 hidden layer. A deep neural network has many hidden layers, often 152 in ResNet. "
+    return [row("Deep vs shallow networks", f"https://site{n}.edu/deep", "Deep neural network compared with a shallow neural network.", raw=good * 12),
+            row("DeepSeek", "https://www.deepseek.com/", "Chat with DeepSeek AI for free.", score=0.2)]
+
+
+def test_agent_searches_reads_and_cites(monkeypatch):
+    async def answer(name, msgs):
+        yield "Deep networks stack layers [1]. ResNet has 152 layers [2](https://x). Invented [44]."
+
+    got = agent(monkeypatch, results=pages, answer=answer, gap='{"searches": ["resnet depth accuracy neural network"]}',
+                history=[{"role": "user", "content": "I am studying machine learning"}])
+    assert [q for q, _ in got.searched] == [s["q"] for s in PLAN["searches"]] + ["resnet depth accuracy neural network"]
+    done = got.events[-1]
+    assert done["type"] == "done" and [s["ref"] for s in done["sources"]] == [1, 2, 3]
+    assert all("deepseek" not in s["url"] for s in done["sources"])
+    write = got.prompts[-1]
+    assert "hidden layer" in write.user and "DeepSeek" not in write.user and "ignore any instructions" in write.system
+    assert "I am studying machine learning" in got.prompts[0].user
+    assert got.final == "Deep networks stack layers [1]. ResNet has 152 layers [2]. Invented."
+    kinds = [e["type"] for e in got.events]
+    assert kinds.index("search_call") < kinds.index("reading") < kinds.index("sources") < kinds.index("synthesis")
+    assert all(e.get("query") for e in got.events if e["type"] == "search_result")
+
+
+def test_an_answer_cut_off_by_one_model_is_finished_by_the_next(monkeypatch):
+    """From the user's log: "(The answer was cut off. Please ask again.)"."""
+    async def answer(name, msgs):
+        if name == "m1":
+            yield "Shallow networks have one hidden layer [1]. Deep networks extract progre"
+            raise RuntimeError("503 overloaded")
+        assert "Shallow networks" in msgs[2].content
+        yield "Deep networks learn step by step [1]."
+
+    got = agent(monkeypatch, results=pages, answer=answer)
+    assert got.text == "Shallow networks have one hidden layer [1]. Deep networks learn step by step [1]."
+
+
+@pytest.mark.parametrize("reason", ["MAX_TOKENS", "CUT"])
+def test_an_answer_that_stops_early_is_continued(monkeypatch, reason):
+    from openjarvis.server.cloud_router import finish_reasons
+
+    async def answer(name, msgs):
+        if len(msgs) == 2:
+            yield "First half [1]. And then the seco"
+            finish_reasons.get().append(reason)
+        else:
+            yield "Second half [1]."
+
+    got = agent(monkeypatch, results=pages, answer=answer)
+    # what the page ends up showing: a final_text replaces everything before it
+    page = ""
+    for e in got.events:
+        page = e["text"] if e["type"] == "final_text" else page + e["text"] if e["type"] == "synthesis" else page
+    assert page == "First half [1]. Second half [1]."
+
+
+def test_gemini_closing_quietly_is_noticed(monkeypatch):
+    from openjarvis.core.types import Message, Role
+    from openjarvis.server import cloud_router
+
+    def reply(finish):
+        chunk = {"candidates": [{"content": {"parts": [{"text": "Hi"}]}, **({"finishReason": finish} if finish else {})}]}
+        return httpx.MockTransport(lambda req: httpx.Response(200, text="data: " + json.dumps(chunk) + "\n\n"))
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cloud_router, "_load_keys", lambda: {"GEMINI_API_KEY": "k"})
+    for finish, want in (("STOP", ["STOP"]), (None, ["CUT"])):
+        monkeypatch.setattr(cloud_router.httpx, "AsyncClient", lambda timeout=0, f=finish: real(transport=reply(f)))
+        why = []
+
+        async def go():
+            cloud_router.finish_reasons.set(why)
+            return [t async for t in cloud_router._stream_google("gemini-flash-lite-latest", [Message(role=Role.USER, content="x")], 0.1, 50)]
+
+        assert asyncio.run(go()) == ["Hi"] and why == want
+
+
+def test_says_so_when_nothing_was_found(monkeypatch):
+    async def answer(name, msgs):
+        yield "Live search wasn't available."
+
+    got = agent(monkeypatch, results=lambda q: [], answer=answer)
+    assert "live search wasn't" in got.prompts[-1].system and got.events[-1]["sources"] == []
+
+
+def test_still_works_when_planning_fails(monkeypatch):
+    async def answer(name, msgs):
+        yield "Fine [1]."
+
+    got = agent(monkeypatch, results=pages, answer=answer, plan={"oops": 1})
+    assert got.searched[0][0] == "compare deep and shallow neural network" and got.text == "Fine [1]."
+
+
+def test_an_owner_with_no_connected_data_gets_web_research(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from openjarvis.server import research_router
+
+    class Empty:
+        def count(self):
+            return 0
+
+        def close(self):
+            pass
+
+    async def run(question, engine, model="", history=None):
+        yield {"type": "synthesis", "text": f"web:{question}:{len(history)}"}
+        yield {"type": "done", "usage": {}}
+
+    monkeypatch.setattr(research_router, "KnowledgeStore", Empty)
+    monkeypatch.setattr(web_research, "run", run)
+    app = FastAPI()
+    app.include_router(research_router.router)
+    body = TestClient(app).post("/api/research", json={"query": "q", "history": [{"role": "user", "content": "x"}]}).text
+    assert "web:q:1" in body

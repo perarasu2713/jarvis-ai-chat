@@ -336,6 +336,21 @@ class ResearchRequest(BaseModel):
     model: Optional[str] = Field(
         default=None, description="Preferred planner model for this request."
     )
+    # The last few messages of this chat, so "compare their cost" is understood.
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+
+
+def _no_data_of_their_own() -> bool:
+    """An owner who never connected mail, notes or files: the search over their
+    own data would find nothing, so research the web."""
+    try:
+        store = KnowledgeStore()
+        try:
+            return store.count() == 0
+        finally:
+            store.close()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -578,14 +593,21 @@ async def research(req: ResearchRequest, request: Request) -> StreamingResponse:
     from openjarvis.server.public_access import on_cloud_host
     from openjarvis.server.routes import is_guest
 
-    if is_guest() or on_cloud_host():
+    if (
+        is_guest()
+        or on_cloud_host()
+        or await asyncio.to_thread(_no_data_of_their_own)
+    ):
         # the search below reads the owner's own connected data: other people
         # get research on the public web instead
         from openjarvis.server import web_research
 
         async def frames() -> AsyncGenerator[str, None]:
             async for event in web_research.run(
-                req.query, getattr(request.app.state, "engine", None), req.model or ""
+                req.query,
+                getattr(request.app.state, "engine", None),
+                req.model or "",
+                req.history,
             ):
                 yield _sse(event)
 

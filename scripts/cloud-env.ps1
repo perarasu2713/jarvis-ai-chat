@@ -23,9 +23,9 @@ if ($owner -notmatch '^\S+@\S+\.\S+$') { Write-Host "That isn't an email address
 
 $lines = @("DATABASE_URL=$db", "JARVIS_OWNER_EMAIL=$owner")
 Write-Host ""
-foreach ($k in "GEMINI_API_KEY", "NIM_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "POLLINATIONS_API_KEY") {
+foreach ($k in "GEMINI_API_KEY", "NIM_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "GOOGLE_CLIENT_ID", "TAVILY_API_KEY", "POLLINATIONS_API_KEY") {
     if ($found[$k]) { $lines += "$k=$($found[$k])"; Write-Host "  found    $k" -ForegroundColor Green }
-    elseif ($k -eq "POLLINATIONS_API_KEY") { Write-Host "  skipped  $k (optional)" }
+    elseif ($k -in "POLLINATIONS_API_KEY", "TAVILY_API_KEY") { Write-Host "  skipped  $k (optional)" }
     else { Write-Host "  MISSING  $k" -ForegroundColor Yellow }
 }
 if (-not $found["GEMINI_API_KEY"]) { Write-Host "Jarvis can't run online without GEMINI_API_KEY." -ForegroundColor Red; exit 1 }

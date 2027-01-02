@@ -52,6 +52,19 @@ describe('chats are kept per user', () => {
     expect(puts).toEqual([['conversations', '{"a":1}']]);
   });
 
+  it('refreshing right after an answer keeps it (the server copy is older)', async () => {
+    server.conversations = { value: '{"old":1}', updated: Date.now() / 1000 - 60 };
+    let u = await import('./userScope');
+    u.setUserScope(7);
+    u.saveScoped('conversations', '{"new":1}');
+    vi.resetModules(); // the page is refreshed before the save was sent
+    u = await import('./userScope');
+    u.setUserScope(7);
+    await u.loadUserData(false);
+    expect(storage.getItem('openjarvis-conversations:7')).toBe('{"new":1}');
+    expect(server.conversations.value).toBe('{"new":1}');
+  });
+
   it('signing in loads the server copy; signing out clears the browser', async () => {
     server.conversations = { value: '{"from":"server"}', updated: 100 };
     const u = await import('./userScope');

@@ -210,6 +210,8 @@ def test_research_route_passes_live_engine_and_selected_model(
 ) -> None:
     captured: dict[str, object] = {}
     active_engine = _DummyEngine()
+    # an owner with connected data (without any, research uses the web)
+    monkeypatch.setattr(research_router, "_no_data_of_their_own", lambda: False)
 
     def fake_stream(query: str, **kwargs: object):
         captured["query"] = query
